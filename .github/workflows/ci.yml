@@ -18,10 +18,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Cognigy/click-to-call-sdk
+          ref: 14eefe61604e2e0c4d6d9e36aafbd222988969da
+          path: click-to-call-sdk
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - run: npm ci --ignore-scripts
+        working-directory: click-to-call-sdk
+      - run: mkdir -p ../packs && npm pack --ignore-scripts --pack-destination ../packs
+        working-directory: click-to-call-sdk
+        env:
+          HUSKY: 0
       - run: npm ci
       - run: npm run lint
 
@@ -29,10 +41,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Cognigy/click-to-call-sdk
+          ref: 14eefe61604e2e0c4d6d9e36aafbd222988969da
+          path: click-to-call-sdk
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - run: npm ci --ignore-scripts
+        working-directory: click-to-call-sdk
+      - run: mkdir -p ../packs && npm pack --ignore-scripts --pack-destination ../packs
+        working-directory: click-to-call-sdk
+        env:
+          HUSKY: 0
       - run: npm ci
       - run: npm test
 
@@ -42,10 +66,22 @@ jobs:
     needs: [lint, test]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Cognigy/click-to-call-sdk
+          ref: 14eefe61604e2e0c4d6d9e36aafbd222988969da
+          path: click-to-call-sdk
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - run: npm ci --ignore-scripts
+        working-directory: click-to-call-sdk
+      - run: mkdir -p ../packs && npm pack --ignore-scripts --pack-destination ../packs
+        working-directory: click-to-call-sdk
+        env:
+          HUSKY: 0
       - run: npm ci
       - run: npm run build
       - run: npm run check:bundle

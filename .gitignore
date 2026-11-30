@@ -11,6 +11,8 @@ node_modules
 dist
 dist-ssr
 *.local
+click-to-call-sdk/
+packs/
 
 # Editor directories and files
 webrtc
