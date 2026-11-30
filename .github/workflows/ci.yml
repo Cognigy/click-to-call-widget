@@ -30,6 +30,8 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
         working-directory: click-to-call-sdk
+      - run: npm run build
+        working-directory: click-to-call-sdk
       - run: mkdir -p ../packs && npm pack --ignore-scripts --pack-destination ../packs
         working-directory: click-to-call-sdk
         env:
@@ -52,6 +54,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+        working-directory: click-to-call-sdk
+      - run: npm run build
         working-directory: click-to-call-sdk
       - run: mkdir -p ../packs && npm pack --ignore-scripts --pack-destination ../packs
         working-directory: click-to-call-sdk
@@ -77,6 +81,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+        working-directory: click-to-call-sdk
+      - run: npm run build
         working-directory: click-to-call-sdk
       - run: mkdir -p ../packs && npm pack --ignore-scripts --pack-destination ../packs
         working-directory: click-to-call-sdk
