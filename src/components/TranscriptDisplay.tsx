@@ -87,6 +87,7 @@ const MessageBubble = styled.div<{
 	userBg: string;
 	botText: string;
 	userText: string;
+	interim?: boolean;
 }>`
 	padding: 10px 14px;
 	border-radius: 16px;
@@ -109,6 +110,8 @@ const MessageBubble = styled.div<{
 				color: var(--webrtc-bubble-user-text, ${props.userText});
 				border-bottom-right-radius: 4px;
 			`}
+
+	${(props) => (props.interim ? "opacity: 0.7;" : "")}
 `;
 
 export function TranscriptDisplay({
@@ -163,7 +166,7 @@ export function TranscriptDisplay({
 							botText={theme.bubbleBotText}
 							userText={theme.bubbleUserText}
 							className={`webrtc_transcript_bubble webrtc_transcript_bubble_${message.originator}${message.interim ? " webrtc_transcript_bubble_interim" : ""}`}
-							style={message.interim ? { opacity: 0.7 } : undefined}
+							interim={message.interim}
 						>
 							{message.text}
 						</MessageBubble>

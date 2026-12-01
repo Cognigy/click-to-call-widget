@@ -176,7 +176,8 @@ window.initWebRTCWidget(token, {},(widget) => {
 - `ringing`: Triggered when the session is ringing (incoming call)
 - `answered`: Triggered when the session is answered
 - `newInfo`: Triggered when new information is received (excluding transcription events)
-- `transcription`: Triggered when transcription data is received from the remote peer
+- `transcription`: Triggered when transcription data is received from the remote peer (also for each finalized realtime snapshot, in the same shape)
+- `transcriptionUpdate`: Triggered for each realtime transcript snapshot `{ id, originator, text, final }`; `text` is the whole bubble so far, so replace the bubble with the same `id` instead of appending
 - `failed`: Triggered when the session fails
 - `ended`: Triggered when the session ends
 - `terminated`: Triggered when the session is terminated
@@ -462,6 +463,7 @@ Simply add CSS rules to your global stylesheet or inject custom styles that targ
 - `webrtc_transcript_bubble`
 - `webrtc_transcript_bubble_bot`
 - `webrtc_transcript_bubble_user`
+- `webrtc_transcript_bubble_interim` (a bubble that is still being spoken)
 
 **Avatar**
 - `webrtc_widget_avatar`

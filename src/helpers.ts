@@ -27,13 +27,30 @@ export function toTranscriptUpdate(raw: unknown): TranscriptUpdate | null {
 export function upsertTranscriptMessage(prev: TranscriptMessage[], update: TranscriptUpdate, now: number): TranscriptMessage[] {
 	const index = prev.findIndex((m) => m.id === update.id);
 	if (index === -1) {
+		if (!update.text.trim()) return prev; // an empty bubble would count toward "last 3" and hide the waiting state
 		return [...prev, { id: update.id, text: update.text, originator: update.originator, timestamp: now, interim: !update.final }];
 	}
 	const current = prev[index];
+	if (!update.text.trim()) return prev; // never blank out a bubble that already has text
 	if (current.text === update.text && current.interim === !update.final) return prev;
 	const next = prev.slice();
 	next[index] = { ...current, text: update.text, interim: !update.final };
 	return next;
+}
+
+/** Appends v1 transcript lines, dropping a repeat of the same line within one second. Only v1 lines count as a repeat: v2 bubbles carry a boolean `interim`, v1 lines omit it. */
+export function appendLegacyTranscriptMessages(prev: TranscriptMessage[], incoming: TranscriptMessage[]): TranscriptMessage[] {
+	const deduped = incoming.filter(
+		(newMsg) =>
+			!prev.some(
+				(existing) =>
+					existing.interim === undefined &&
+					existing.text === newMsg.text &&
+					existing.originator === newMsg.originator &&
+					Math.abs(existing.timestamp - newMsg.timestamp) < 1000
+			)
+	);
+	return deduped.length > 0 ? [...prev, ...deduped] : prev;
 }
 
 export const getLocalStore = (key: string) => {

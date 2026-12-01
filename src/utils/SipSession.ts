@@ -525,7 +525,14 @@ export class SipSession extends events.EventEmitter {
 				if (Object.prototype.hasOwnProperty.call(parsedData, '_transcription_v2')) {
 					// A snapshot of one bubble; a malformed one is dropped, never shown as an info message.
 					const update = toTranscriptUpdate(parsedData._transcription_v2);
-					if (update) this.emit('transcriptionUpdate', update);
+					if (update) {
+						this.emit('transcriptionUpdate', update);
+						// Keep the documented `transcription` event working for embedders: a finalized
+						// snapshot is delivered in the v1 shape (the widget ignores it, see meta.fromV2).
+						if (update.final && update.text.trim()) {
+							this.emit('transcription', { originator: update.originator, messages: [{ text: update.text }] }, { fromV2: true });
+						}
+					}
 					return;
 				}
 			}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { toTranscriptUpdate, upsertTranscriptMessage } from "../helpers";
+import { appendLegacyTranscriptMessages, toTranscriptUpdate, upsertTranscriptMessage } from "../helpers";
 import { SipSession } from "../utils/SipSession";
 import { SipClient } from "../utils/SipClient";
 import type { TranscriptMessage } from "../components/TranscriptDisplay";
@@ -39,6 +39,33 @@ describe("upsertTranscriptMessage", () => {
 	});
 });
 
+describe("upsertTranscriptMessage with empty text", () => {
+	it("does not append a blank bubble for an unknown id", () => {
+		const prev: TranscriptMessage[] = [];
+		expect(upsertTranscriptMessage(prev, { id: "b1", originator: "bot", text: "  ", final: false }, 1)).toBe(prev);
+	});
+
+	it("does not blank out an existing bubble", () => {
+		const prev = [msg("b1", "Hi", true)];
+		expect(upsertTranscriptMessage(prev, { id: "b1", originator: "bot", text: "", final: true }, 2)).toBe(prev);
+	});
+});
+
+describe("appendLegacyTranscriptMessages", () => {
+	const line = (text: string, timestamp: number, interim?: boolean): TranscriptMessage => ({ id: `${text}-${timestamp}`, text, originator: "bot", timestamp, ...(interim === undefined ? {} : { interim }) });
+
+	it("keeps a v1 line that matches a v2 bubble within one second", () => {
+		const prev = [line("Hi", 1000, false)];
+		const next = appendLegacyTranscriptMessages(prev, [line("Hi", 1200)]);
+		expect(next).toHaveLength(2);
+	});
+
+	it("still drops a v1 repeat within one second", () => {
+		const prev = [line("Hi", 1000)];
+		expect(appendLegacyTranscriptMessages(prev, [line("Hi", 1200)])).toBe(prev);
+	});
+});
+
 describe("toTranscriptUpdate", () => {
 	it("accepts a snapshot and defaults a missing final to false", () => {
 		expect(toTranscriptUpdate({ id: "b1", originator: "user", text: "Hello" })).toEqual({ id: "b1", originator: "user", text: "Hello", final: false });
@@ -61,10 +88,22 @@ describe("SipSession.handleNewInfo", () => {
 		return emit;
 	};
 
-	it("emits transcriptionUpdate for a v2 snapshot and nothing else", () => {
-		const emit = run({ _transcription_v2: { id: "b1", originator: "bot", text: "Hi", final: true } });
+	it("emits transcriptionUpdate for an interim v2 snapshot and nothing else", () => {
+		const emit = run({ _transcription_v2: { id: "b1", originator: "bot", text: "Hi", final: false } });
 		expect(emit).toHaveBeenCalledTimes(1);
+		expect(emit).toHaveBeenCalledWith("transcriptionUpdate", { id: "b1", originator: "bot", text: "Hi", final: false });
+	});
+
+	it("also emits the public v1-shaped transcription event for a final v2 snapshot", () => {
+		const emit = run({ _transcription_v2: { id: "b1", originator: "bot", text: "Hi", final: true } });
+		expect(emit).toHaveBeenCalledTimes(2);
 		expect(emit).toHaveBeenCalledWith("transcriptionUpdate", { id: "b1", originator: "bot", text: "Hi", final: true });
+		expect(emit).toHaveBeenCalledWith("transcription", { originator: "bot", messages: [{ text: "Hi" }] }, { fromV2: true });
+	});
+
+	it("does not emit transcription for a blank final snapshot", () => {
+		const emit = run({ _transcription_v2: { id: "b1", originator: "bot", text: "  ", final: true } });
+		expect(emit).not.toHaveBeenCalledWith("transcription", expect.anything(), expect.anything());
 	});
 
 	it("drops a malformed v2 snapshot without emitting newInfo", () => {
