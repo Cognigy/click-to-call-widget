@@ -185,7 +185,7 @@ export default function useSip() {
 	}, [wsUri, realm, sipUsername, sipPassword, userId, organisationId, projectId, endpointId]);
 
 
-	const placeCall = () => {
+	const placeCall = (options?: { realtimeTranscription?: boolean }) => {
 		if (!sipclient.current) throw new Error('sipclient is not set');
 		const ua = sipclient.current;
 		ua.start();
@@ -209,7 +209,9 @@ export default function useSip() {
 			// declared via headers — it's forwarded as-is for CDR/logging purposes
 			// only, so a bare endpointId is enough there; legacy endpoints keep
 			// dialing app-<applicationSid>.
-			ua.call(endpointId ?? `app-${applicationSid}`);
+			const target = endpointId ?? `app-${applicationSid}`;
+			if (options) ua.call(target, options);
+			else ua.call(target);
 		}, 1200);
 
 		return true;

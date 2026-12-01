@@ -1,5 +1,40 @@
 import { CallActionType } from "./types";
 import type { CallState, CallAction } from "./types";
+import type { TranscriptMessage } from "./components/TranscriptDisplay";
+
+/** One `_transcription_v2` bubble snapshot: `text` is the whole bubble so far. */
+export interface TranscriptUpdate {
+	id: string;
+	originator: "bot" | "user";
+	text: string;
+	final: boolean;
+}
+
+/** Validates a `_transcription_v2` payload off the wire; anything malformed is dropped. */
+export function toTranscriptUpdate(raw: unknown): TranscriptUpdate | null {
+	if (typeof raw !== "object" || raw === null) return null;
+	const { id, originator, text, final } = raw as Record<string, unknown>;
+	if (typeof id !== "string" || !id || typeof text !== "string") return null;
+	if (originator !== "bot" && originator !== "user") return null;
+	return { id, originator, text, final: final === true };
+}
+
+/**
+ * Upserts a snapshot into the bubble list: a known id keeps its place and first timestamp and takes the new
+ * text; an unknown id is appended. `final` only settles the style: a later snapshot with the same id (the
+ * gateway merges an utterance continued after a short pause) updates the bubble again.
+ */
+export function upsertTranscriptMessage(prev: TranscriptMessage[], update: TranscriptUpdate, now: number): TranscriptMessage[] {
+	const index = prev.findIndex((m) => m.id === update.id);
+	if (index === -1) {
+		return [...prev, { id: update.id, text: update.text, originator: update.originator, timestamp: now, interim: !update.final }];
+	}
+	const current = prev[index];
+	if (current.text === update.text && current.interim === !update.final) return prev;
+	const next = prev.slice();
+	next[index] = { ...current, text: update.text, interim: !update.final };
+	return next;
+}
 
 export const getLocalStore = (key: string) => {
 	const item = localStorage.getItem(key);

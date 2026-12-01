@@ -8,6 +8,7 @@ import CallControls from "./CallControls";
 import TranscriptSection from "./TranscriptSection";
 import { CallDurationDisplay } from "./CallDurationDisplay";
 import type { TranscriptMessage } from "./TranscriptDisplay";
+import { upsertTranscriptMessage, type TranscriptUpdate } from "../helpers";
 import { getLocalStore, shouldEnableEndCall, callReducer, initialCallState } from "../helpers";
 import { CallActionType, ActionTypes } from "../types";
 import type { IUpdateableSettings, IWidgetInstance } from "../types";
@@ -197,6 +198,14 @@ const VoiceBotWidget = forwardRef<IWidgetInstance>((_, ref) => {
 				}
 			});
 
+			// CGY-51557: a snapshot of one bubble (interim or final): upsert by id, never append.
+			session.on("transcriptionUpdate", (update: TranscriptUpdate) => {
+				dispatch({
+					type: CallActionType.UPDATE_TRANSCRIPT_MESSAGES,
+					updater: (prev) => upsertTranscriptMessage(prev, update, Date.now()),
+				});
+			});
+
 			session.on("peerconnection", (pc: RTCPeerConnection) => {
 				attachPeerConnection(pc);
 				pc.addEventListener("negotiationneeded", () => {
@@ -239,7 +248,7 @@ const VoiceBotWidget = forwardRef<IWidgetInstance>((_, ref) => {
 			if (permissionGranted || !config?.settings?.privacyNotice?.enabled) {
 				setIsStartingCall(true);
 				dispatch({ type: CallActionType.START_CALL });
-				startCall();
+				startCall({ realtimeTranscription: !!isTranscriptionEnabled });
 			} else {
 				setShowPrivacyDialog(true);
 			}
@@ -283,7 +292,7 @@ const VoiceBotWidget = forwardRef<IWidgetInstance>((_, ref) => {
 		dispatch({ type: CallActionType.START_CALL });
 		localStorage.setItem(CALL_PRIVACY_PERMISSION_KEY, "true");
 		setShowPrivacyDialog(false);
-		startCall();
+		startCall({ realtimeTranscription: !!isTranscriptionEnabled });
 	};
 
 	if (showPrivacyDialog) {

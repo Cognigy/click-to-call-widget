@@ -322,6 +322,9 @@ describe("VoiceBotWidget", () => {
 
 		// "Connecting to" message should be visible above the widget
 		expect(widget.getByText(/Connecting to/)).toBeInTheDocument();
+
+		// CGY-51557: with the transcript shown, the INVITE asks for realtime snapshots
+		expect(mockStartCall).toHaveBeenCalledWith({ realtimeTranscription: true });
 	});
 
 	it('shows Connecting state when transcription is disabled and call is initiated', async () => {
@@ -346,6 +349,7 @@ describe("VoiceBotWidget", () => {
 
 		const widget = renderComponent();
 		fireEvent.click(widget.getByTestId("cognigy-call-button"));
+		expect(mockStartCall).toHaveBeenCalledWith({ realtimeTranscription: false });
 
 		// When transcription is disabled, it should show "Connecting..."
 		expect(
