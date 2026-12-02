@@ -10,7 +10,7 @@ runs:
     - uses: actions/checkout@v4
       with:
         repository: Cognigy/click-to-call-sdk
-        ref: ce13cbaa0836b6561fff86d77405cc1a840ff7fa
+        ref: 38b4db5161fd35f6c138cbc446e0d94b94e093b9
         path: node_modules/.cache/click-to-call-sdk
         persist-credentials: false
     - uses: actions/setup-node@v4
