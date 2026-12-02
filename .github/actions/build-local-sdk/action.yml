@@ -1,0 +1,28 @@
+name: Build local SDK package
+description: Build the pinned SDK and stage it as the widget's local dependency
+inputs:
+  node-version:
+    description: Node.js version used for the SDK and widget jobs
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        repository: Cognigy/click-to-call-sdk
+        ref: ce13cbaa0836b6561fff86d77405cc1a840ff7fa
+        path: node_modules/.cache/click-to-call-sdk
+        persist-credentials: false
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: npm
+        cache-dependency-path: package-lock.json
+    - run: npm ci --ignore-scripts
+      shell: bash
+      working-directory: node_modules/.cache/click-to-call-sdk
+    - run: npm run build
+      shell: bash
+      working-directory: node_modules/.cache/click-to-call-sdk
+    - run: mkdir -p click-to-call-sdk && cp node_modules/.cache/click-to-call-sdk/package.json click-to-call-sdk/ && cp -R node_modules/.cache/click-to-call-sdk/dist click-to-call-sdk/ && (cd click-to-call-sdk && npm pkg delete devDependencies scripts)
+      shell: bash
