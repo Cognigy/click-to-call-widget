@@ -22,21 +22,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/checkout@v4
-        with:
-          repository: Cognigy/click-to-call-sdk
-          ref: ce13cbaa0836b6561fff86d77405cc1a840ff7fa
-          path: node_modules/.cache/click-to-call-sdk
-          persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/build-local-sdk
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci --ignore-scripts
-        working-directory: node_modules/.cache/click-to-call-sdk
-      - run: npm run build
-        working-directory: node_modules/.cache/click-to-call-sdk
-      - run: mkdir -p click-to-call-sdk && cp node_modules/.cache/click-to-call-sdk/package.json click-to-call-sdk/ && cp -R node_modules/.cache/click-to-call-sdk/dist click-to-call-sdk/ && (cd click-to-call-sdk && npm pkg delete devDependencies scripts)
       - run: npm ci
       - run: npm test
       - run: npm run build

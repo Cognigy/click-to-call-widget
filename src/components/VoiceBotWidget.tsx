@@ -10,7 +10,6 @@ import { getLocalStore, shouldEnableEndCall } from "../helpers";
 import { useWebrtcContext } from "./WebrtcContextProvider";
 import { useCallState } from "../hooks/useCallState";
 import { useCallSounds } from "../hooks/useCallSounds";
-import { toViewState } from "../viewState";
 
 import { CALL_PRIVACY_PERMISSION_KEY } from "../constants/constants";
 import { getTheme, getThemeCSSVariables } from "../constants/themes";
@@ -117,7 +116,15 @@ const VoiceBotWidget = () => {
 		);
 	}
 
-	const { isCalling, isCallAnswered, isMuted, sessionStatus, transcriptMessages, remoteStream, localStream } = toViewState(state);
+	const {
+		status: sessionStatus,
+		muted: isMuted,
+		transcript: transcriptMessages,
+		remoteStream,
+		localStream,
+	} = state;
+	const isCalling = sessionStatus === "connecting" || sessionStatus === "ringing" || sessionStatus === "answered";
+	const isCallAnswered = sessionStatus === "answered";
 
 	const showTranscription = isTranscriptionEnabled && isCalling;
 	const hasVisibleTranscript = showTranscription && transcriptMessages.length > 0;
