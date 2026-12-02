@@ -116,7 +116,11 @@ export class SipClient extends events.EventEmitter {
 			},
 			mediaConstraints: { audio: true, video: false },
 			pcConfig: this._pcConfig,
-			extraHeaders: [...this._identityHeaders, ...(options.realtimeTranscription ? ["X-VG-C2C-Transcript: 2"] : [])],
+			extraHeaders: [
+				"X-VG-CALL-CLIENT: click-to-call-widget",
+				...this._identityHeaders,
+				...(options.realtimeTranscription ? ["X-VG-C2C-Transcript: 2"] : []),
+			],
 		});
 	}
 
