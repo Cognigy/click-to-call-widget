@@ -126,10 +126,17 @@ describe("SipClient.call", () => {
 	it("adds X-VG-C2C-Transcript: 2 only when realtime transcription is asked for", () => {
 		const on = client();
 		on.place({ realtimeTranscription: true });
-		expect(on.call.mock.calls[0]?.[1].extraHeaders).toEqual(["X-Organisation-Id: o", "X-VG-C2C-Transcript: 2"]);
+		expect(on.call.mock.calls[0]?.[1].extraHeaders).toEqual([
+			"X-VG-CALL-CLIENT: click-to-call-widget",
+			"X-Organisation-Id: o",
+			"X-VG-C2C-Transcript: 2",
+		]);
 
 		const off = client();
 		off.place();
-		expect(off.call.mock.calls[0]?.[1].extraHeaders).toEqual(["X-Organisation-Id: o"]);
+		expect(off.call.mock.calls[0]?.[1].extraHeaders).toEqual([
+			"X-VG-CALL-CLIENT: click-to-call-widget",
+			"X-Organisation-Id: o",
+		]);
 	});
 });
