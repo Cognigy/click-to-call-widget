@@ -61,6 +61,7 @@ const VoiceBotWidget = () => {
 			await ringFor(RINGING_LEAD_IN_MS);
 			await connecting;
 			if (attempt !== callAttemptRef.current) return;
+			client.setRealtimeTranscription(!!isTranscriptionEnabled);
 			await client.startCall();
 		} catch (error) {
 			// A cancel rejects connect(); that is not an error worth logging.

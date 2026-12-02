@@ -87,6 +87,8 @@ Provides essential call controls including:
 
 `on` subscribes to the events of the [`@cognigy/click-to-call-sdk`](https://github.com/Cognigy/click-to-call-sdk) client, using the SDK's event names and payloads:
 
+When transcription is enabled in the endpoint or widget settings, the widget asks the SDK for realtime transcript snapshots and renders the SDK's transcript state.
+
 | Event | Handler arguments |
 | --- | --- |
 | `connecting`, `connected` | `{}` |
@@ -95,6 +97,7 @@ Provides essential call controls including:
 | `ended`, `failed` | `session`, `{ originator, cause, description }` |
 | `infoReceived` | `{ originator, info }` (transcription messages are not included) |
 | `transcription` | the transcription payload, e.g. `{ originator, messages: [{ text }] }` |
+| `transcriptionUpdate` | `{ id, originator, text, final }` (realtime bubble snapshot; replace the bubble with the same `id`) |
 | `error` | `Error` |
 
 ```javascript
