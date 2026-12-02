@@ -37,6 +37,7 @@ function createFakeClient() {
 			return Promise.resolve();
 		}),
 		startCall: vi.fn(() => Promise.resolve()),
+		setRealtimeTranscription: vi.fn(),
 		endCall: vi.fn(() => Promise.resolve()),
 		mute: vi.fn(() => Promise.resolve()),
 		unmute: vi.fn(() => Promise.resolve()),
@@ -157,6 +158,7 @@ describe("VoiceBotWidget", () => {
 		// The INVITE follows the 1.2 s ringing lead-in.
 		expect(fake.client.startCall).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(1200);
+		expect(fake.client.setRealtimeTranscription).toHaveBeenCalledWith(false);
 		expect(fake.client.startCall).toHaveBeenCalledTimes(1);
 	});
 
@@ -198,7 +200,7 @@ describe("VoiceBotWidget", () => {
 		expect(localStorage.getItem(PRIVACY_KEY)).toBeNull();
 	});
 
-	it("shows Calling... and the connecting banner when transcription is enabled", () => {
+	it("shows Calling... and requests realtime transcript snapshots when enabled", async () => {
 		const widget = renderWidget(withTranscription(baseContext(), true));
 		fireEvent.click(widget.getByTestId("cognigy-call-button"));
 
@@ -208,15 +210,16 @@ describe("VoiceBotWidget", () => {
 		).toBeNull();
 		expect(widget.getByText(/Connecting to/)).toBeInTheDocument();
 
-		// CGY-51557: with the transcript shown, the INVITE asks for realtime snapshots
-		expect(mockStartCall).toHaveBeenCalledWith({ realtimeTranscription: true });
+		await vi.advanceTimersByTimeAsync(1200);
+		expect(fake.client.setRealtimeTranscription).toHaveBeenCalledWith(true);
 	});
 
-	it("shows Connecting... when transcription is disabled", () => {
+	it("shows Connecting... and disables realtime snapshots when transcription is disabled", async () => {
 		const widget = renderWidget();
 		fireEvent.click(widget.getByTestId("cognigy-call-button"));
-		expect(mockStartCall).toHaveBeenCalledWith({ realtimeTranscription: false });
 
+		await vi.advanceTimersByTimeAsync(1200);
+		expect(fake.client.setRealtimeTranscription).toHaveBeenCalledWith(false);
 		expect(tagline(widget)).toHaveTextContent("Connecting...");
 		expect(widget.queryByText(/Connecting to/)).toBeNull();
 	});

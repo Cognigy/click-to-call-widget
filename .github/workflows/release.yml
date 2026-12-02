@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Cognigy/click-to-call-sdk
-          ref: 14eefe61604e2e0c4d6d9e36aafbd222988969da
+          ref: ce13cbaa0836b6561fff86d77405cc1a840ff7fa
           path: node_modules/.cache/click-to-call-sdk
           persist-credentials: false
       - uses: actions/setup-node@v4
