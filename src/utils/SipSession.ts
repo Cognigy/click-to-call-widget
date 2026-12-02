@@ -1,7 +1,7 @@
 import events from "events";
 import { Grammar, C } from "jssip";
 import type { IncomingResponse } from "jssip/lib/SIPMessage";
-import { randomId } from "../helpers";
+import { randomId, toTranscriptUpdate } from "../helpers";
 import type { SessionOptions } from "../types";
 import type { IEndInfo } from "../types";
 import type { TExtendedRTCSession } from "../types";
@@ -520,6 +520,19 @@ export class SipSession extends events.EventEmitter {
 				if (Object.prototype.hasOwnProperty.call(parsedData, '_transcription')) {
 					// Emit transcription event and stop here - don't emit newInfo for transcription events
 					this.emit('transcription', parsedData._transcription);
+					return;
+				}
+				if (Object.prototype.hasOwnProperty.call(parsedData, '_transcription_v2')) {
+					// A snapshot of one bubble; a malformed one is dropped, never shown as an info message.
+					const update = toTranscriptUpdate(parsedData._transcription_v2);
+					if (update) {
+						this.emit('transcriptionUpdate', update);
+						// Keep the documented `transcription` event working for embedders: a finalized
+						// snapshot is delivered in the v1 shape (the widget ignores it, see meta.fromV2).
+						if (update.final && update.text.trim()) {
+							this.emit('transcription', { originator: update.originator, messages: [{ text: update.text }] }, { fromV2: true });
+						}
+					}
 					return;
 				}
 			}

@@ -8,6 +8,7 @@ import CallControls from "./CallControls";
 import TranscriptSection from "./TranscriptSection";
 import { CallDurationDisplay } from "./CallDurationDisplay";
 import type { TranscriptMessage } from "./TranscriptDisplay";
+import { appendLegacyTranscriptMessages, upsertTranscriptMessage, type TranscriptUpdate } from "../helpers";
 import { getLocalStore, shouldEnableEndCall, callReducer, initialCallState } from "../helpers";
 import { CallActionType, ActionTypes } from "../types";
 import type { IUpdateableSettings, IWidgetInstance } from "../types";
@@ -171,7 +172,9 @@ const VoiceBotWidget = forwardRef<IWidgetInstance>((_, ref) => {
 				}
 			});
 
-			session.on("transcription", (transcription: { originator: 'bot' | 'user'; messages: Array<{ text: string }> }) => {
+			session.on("transcription", (transcription: { originator: 'bot' | 'user'; messages: Array<{ text: string }> }, meta?: { fromV2?: boolean }) => {
+				// A v2 snapshot is rendered through transcriptionUpdate; its compatibility copy is for embedders only.
+				if (meta?.fromV2) return;
 				if (transcription.messages && transcription.messages.length > 0) {
 					const newMessages: TranscriptMessage[] = transcription.messages.map((msg, index) => ({
 						id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${index}`,
@@ -181,20 +184,17 @@ const VoiceBotWidget = forwardRef<IWidgetInstance>((_, ref) => {
 					}));
 					dispatch({
 						type: CallActionType.UPDATE_TRANSCRIPT_MESSAGES,
-						updater: (prev) => {
-							const deduped = newMessages.filter((newMsg) => {
-								const isDuplicate = prev.some(
-									(existing) =>
-										existing.text === newMsg.text &&
-										existing.originator === newMsg.originator &&
-										Math.abs(existing.timestamp - newMsg.timestamp) < 1000
-								);
-								return !isDuplicate;
-							});
-							return deduped.length > 0 ? [...prev, ...deduped] : prev;
-						},
+						updater: (prev) => appendLegacyTranscriptMessages(prev, newMessages),
 					});
 				}
+			});
+
+			// CGY-51557: a snapshot of one bubble (interim or final): upsert by id, never append.
+			session.on("transcriptionUpdate", (update: TranscriptUpdate) => {
+				dispatch({
+					type: CallActionType.UPDATE_TRANSCRIPT_MESSAGES,
+					updater: (prev) => upsertTranscriptMessage(prev, update, Date.now()),
+				});
 			});
 
 			session.on("peerconnection", (pc: RTCPeerConnection) => {
@@ -239,7 +239,7 @@ const VoiceBotWidget = forwardRef<IWidgetInstance>((_, ref) => {
 			if (permissionGranted || !config?.settings?.privacyNotice?.enabled) {
 				setIsStartingCall(true);
 				dispatch({ type: CallActionType.START_CALL });
-				startCall();
+				startCall({ realtimeTranscription: !!isTranscriptionEnabled });
 			} else {
 				setShowPrivacyDialog(true);
 			}
@@ -283,7 +283,7 @@ const VoiceBotWidget = forwardRef<IWidgetInstance>((_, ref) => {
 		dispatch({ type: CallActionType.START_CALL });
 		localStorage.setItem(CALL_PRIVACY_PERMISSION_KEY, "true");
 		setShowPrivacyDialog(false);
-		startCall();
+		startCall({ realtimeTranscription: !!isTranscriptionEnabled });
 	};
 
 	if (showPrivacyDialog) {

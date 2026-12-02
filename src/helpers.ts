@@ -1,5 +1,57 @@
 import { CallActionType } from "./types";
 import type { CallState, CallAction } from "./types";
+import type { TranscriptMessage } from "./components/TranscriptDisplay";
+
+/** One `_transcription_v2` bubble snapshot: `text` is the whole bubble so far. */
+export interface TranscriptUpdate {
+	id: string;
+	originator: "bot" | "user";
+	text: string;
+	final: boolean;
+}
+
+/** Validates a `_transcription_v2` payload off the wire; anything malformed is dropped. */
+export function toTranscriptUpdate(raw: unknown): TranscriptUpdate | null {
+	if (typeof raw !== "object" || raw === null) return null;
+	const { id, originator, text, final } = raw as Record<string, unknown>;
+	if (typeof id !== "string" || !id || typeof text !== "string") return null;
+	if (originator !== "bot" && originator !== "user") return null;
+	return { id, originator, text, final: final === true };
+}
+
+/**
+ * Upserts a snapshot into the bubble list: a known id keeps its place and first timestamp and takes the new
+ * text; an unknown id is appended. `final` only settles the style: a later snapshot with the same id (the
+ * gateway merges an utterance continued after a short pause) updates the bubble again.
+ */
+export function upsertTranscriptMessage(prev: TranscriptMessage[], update: TranscriptUpdate, now: number): TranscriptMessage[] {
+	const index = prev.findIndex((m) => m.id === update.id);
+	if (index === -1) {
+		if (!update.text.trim()) return prev; // an empty bubble would count toward "last 3" and hide the waiting state
+		return [...prev, { id: update.id, text: update.text, originator: update.originator, timestamp: now, interim: !update.final }];
+	}
+	const current = prev[index];
+	if (!update.text.trim()) return prev; // never blank out a bubble that already has text
+	if (current.text === update.text && current.interim === !update.final) return prev;
+	const next = prev.slice();
+	next[index] = { ...current, text: update.text, interim: !update.final };
+	return next;
+}
+
+/** Appends v1 transcript lines, dropping a repeat of the same line within one second. Only v1 lines count as a repeat: v2 bubbles carry a boolean `interim`, v1 lines omit it. */
+export function appendLegacyTranscriptMessages(prev: TranscriptMessage[], incoming: TranscriptMessage[]): TranscriptMessage[] {
+	const deduped = incoming.filter(
+		(newMsg) =>
+			!prev.some(
+				(existing) =>
+					existing.interim === undefined &&
+					existing.text === newMsg.text &&
+					existing.originator === newMsg.originator &&
+					Math.abs(existing.timestamp - newMsg.timestamp) < 1000
+			)
+	);
+	return deduped.length > 0 ? [...prev, ...deduped] : prev;
+}
 
 export const getLocalStore = (key: string) => {
 	const item = localStorage.getItem(key);

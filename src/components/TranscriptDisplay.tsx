@@ -8,6 +8,8 @@ export interface TranscriptMessage {
 	text: string;
 	originator: 'bot' | 'user';
 	timestamp: number;
+	/** A realtime snapshot that may still grow; shown muted until it settles. */
+	interim?: boolean;
 }
 
 interface TranscriptDisplayProps {
@@ -85,6 +87,7 @@ const MessageBubble = styled.div<{
 	userBg: string;
 	botText: string;
 	userText: string;
+	interim?: boolean;
 }>`
 	padding: 10px 14px;
 	border-radius: 16px;
@@ -107,6 +110,8 @@ const MessageBubble = styled.div<{
 				color: var(--webrtc-bubble-user-text, ${props.userText});
 				border-bottom-right-radius: 4px;
 			`}
+
+	${(props) => (props.interim ? "opacity: 0.7;" : "")}
 `;
 
 export function TranscriptDisplay({
@@ -160,7 +165,8 @@ export function TranscriptDisplay({
 							userBg={theme.bubbleUserBg}
 							botText={theme.bubbleBotText}
 							userText={theme.bubbleUserText}
-							className={`webrtc_transcript_bubble webrtc_transcript_bubble_${message.originator}`}
+							className={`webrtc_transcript_bubble webrtc_transcript_bubble_${message.originator}${message.interim ? " webrtc_transcript_bubble_interim" : ""}`}
+							interim={message.interim}
 						>
 							{message.text}
 						</MessageBubble>

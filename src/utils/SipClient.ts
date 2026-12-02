@@ -101,7 +101,12 @@ export class SipClient extends events.EventEmitter {
 		this._ua.stop();
 	}
 
-	call(number: string) {
+	/**
+	 * `realtimeTranscription` announces `X-VG-C2C-Transcript: 2`: Voice Gateway then sends `_transcription_v2`
+	 * snapshots (interim + final, upsert by id) instead of final-only lines. An older gateway ignores the header
+	 * and keeps sending v1 lines, which the widget still handles.
+	 */
+	call(number: string, options: { realtimeTranscription?: boolean } = {}) {
 		console.log(`call() [number: ${number}]`);
 		this._ua.call(number, {
 			//typings are wrong, see node_modules/jssip/lib/RTCSession.js line 285
@@ -111,7 +116,7 @@ export class SipClient extends events.EventEmitter {
 			},
 			mediaConstraints: { audio: true, video: false },
 			pcConfig: this._pcConfig,
-			extraHeaders: this._identityHeaders,
+			extraHeaders: [...this._identityHeaders, ...(options.realtimeTranscription ? ["X-VG-C2C-Transcript: 2"] : [])],
 		});
 	}
 
