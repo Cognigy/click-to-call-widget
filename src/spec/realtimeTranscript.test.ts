@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { appendLegacyTranscriptMessages, toTranscriptUpdate, upsertTranscriptMessage } from "../helpers";
+import { appendLegacyTranscriptMessages, nextStaleAt, settleStaleInterimMessages, toTranscriptUpdate, upsertTranscriptMessage } from "../helpers";
 import { SipSession } from "../utils/SipSession";
 import { SipClient } from "../utils/SipClient";
 import type { TranscriptMessage } from "../components/TranscriptDisplay";
@@ -131,5 +131,43 @@ describe("SipClient.call", () => {
 		const off = client();
 		off.place();
 		expect(off.call.mock.calls[0]?.[1].extraHeaders).toEqual(["X-Organisation-Id: o"]);
+	});
+});
+
+describe("settleStaleInterimMessages", () => {
+	const at = (entries: Array<[string, number]>) => new Map(entries);
+
+	it("settles only the bubbles whose own last update is stale", () => {
+		const prev = [msg("b1", "Hi", true), msg("b2", "There", true), msg("u1", "Yes")];
+		const next = settleStaleInterimMessages(prev, at([["b1", 0], ["b2", 4_000]]), 5_000, 5_000);
+		expect(next.map((m) => m.interim)).toEqual([false, true, false]);
+		expect(next[2]).toBe(prev[2]);
+	});
+
+	it("returns the same list when nothing is stale, so no re-render", () => {
+		const prev = [msg("b1", "Hi", true), msg("u1", "Yes")];
+		expect(settleStaleInterimMessages(prev, at([["b1", 4_999]]), 5_000, 5_000)).toBe(prev);
+		expect(settleStaleInterimMessages([msg("u1", "Yes")], at([]), 99_999, 5_000)).toEqual([msg("u1", "Yes")]);
+	});
+
+	it("a later snapshot with the same id reopens the settled bubble", () => {
+		const settled = settleStaleInterimMessages([msg("b1", "Hi", true)], at([["b1", 0]]), 5_000, 5_000);
+		const next = upsertTranscriptMessage(settled, { id: "b1", originator: "bot", text: "Hi there", final: false }, 9);
+		expect(next[0]).toMatchObject({ text: "Hi there", interim: true });
+	});
+});
+
+describe("nextStaleAt", () => {
+	it("is the earliest due time of the interim bubbles, ignoring settled ones", () => {
+		const seen = new Map<string, { text: string; at: number }>();
+		const list = [msg("b1", "Hi", true), msg("b2", "There", true), msg("u1", "Yes")];
+		expect(nextStaleAt(list, seen, 1_000, 5_000)).toBe(6_000);
+		const later = [msg("b1", "Hi", true), msg("b2", "There more", true), msg("u1", "Yes")];
+		// b2's text changed at 3 s; b1 did not, so b1 is still the earliest at 6 s: other activity does not postpone it.
+		expect(nextStaleAt(later, seen, 3_000, 5_000)).toBe(6_000);
+	});
+
+	it("is null when no bubble is interim", () => {
+		expect(nextStaleAt([msg("u1", "Yes")], new Map(), 0, 5_000)).toBeNull();
 	});
 });
