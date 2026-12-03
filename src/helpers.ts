@@ -42,12 +42,41 @@ export function upsertTranscriptMessage(prev: TranscriptMessage[], update: Trans
 export const STALE_INTERIM_MS = 5000;
 
 /**
- * Settles every bubble still marked interim. A bubble can stay interim for good when its final never arrives
- * (the endpoint connection dropped mid-call); a later snapshot with the same id still updates it again.
+ * Settles every interim bubble whose own last update is at least `staleMs` old. A bubble can stay interim for good
+ * when its final never arrives (the endpoint connection dropped mid-call); a later snapshot with the same id still
+ * updates it again. `lastUpdate` maps a bubble id to when its text last changed: unrelated activity in other bubbles
+ * never postpones it.
  */
-export function settleInterimMessages(prev: TranscriptMessage[]): TranscriptMessage[] {
-	if (!prev.some((m) => m.interim)) return prev;
-	return prev.map((m) => (m.interim ? { ...m, interim: false } : m));
+export function settleStaleInterimMessages(
+	prev: TranscriptMessage[],
+	lastUpdate: ReadonlyMap<string, number>,
+	now: number,
+	staleMs: number = STALE_INTERIM_MS
+): TranscriptMessage[] {
+	const isStale = (m: TranscriptMessage) => m.interim && now - (lastUpdate.get(m.id) ?? 0) >= staleMs;
+	if (!prev.some(isStale)) return prev;
+	return prev.map((m) => (isStale(m) ? { ...m, interim: false } : m));
+}
+
+/**
+ * Tracks when each interim bubble's text last changed (`seen`: id -> the text and time we saw) and returns the
+ * time at which the next one goes stale, or null when no bubble is interim. Mutates `seen`.
+ */
+export function nextStaleAt(
+	messages: TranscriptMessage[],
+	seen: Map<string, { text: string; at: number }>,
+	now: number,
+	staleMs: number = STALE_INTERIM_MS
+): number | null {
+	let next: number | null = null;
+	for (const m of messages) {
+		const known = seen.get(m.id);
+		if (!known || known.text !== m.text) seen.set(m.id, { text: m.text, at: now });
+		if (!m.interim) continue;
+		const due = (seen.get(m.id)?.at ?? now) + staleMs;
+		next = next === null ? due : Math.min(next, due);
+	}
+	return next;
 }
 
 /** Appends v1 transcript lines, dropping a repeat of the same line within one second. Only v1 lines count as a repeat: v2 bubbles carry a boolean `interim`, v1 lines omit it. */

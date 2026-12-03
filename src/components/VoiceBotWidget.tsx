@@ -10,8 +10,8 @@ import { CallDurationDisplay } from "./CallDurationDisplay";
 import type { TranscriptMessage } from "./TranscriptDisplay";
 import {
 	appendLegacyTranscriptMessages,
-	settleInterimMessages,
-	STALE_INTERIM_MS,
+	nextStaleAt,
+	settleStaleInterimMessages,
 	upsertTranscriptMessage,
 	type TranscriptUpdate,
 } from "../helpers";
@@ -232,12 +232,22 @@ const VoiceBotWidget = forwardRef<IWidgetInstance>((_, ref) => {
 	}, [userAgentRef?.current, isDemoMode]);
 
 	// An interim bubble whose final never comes (endpoint connection dropped mid-call) must not stay pale for good.
-	// Every transcript change restarts the timer; a late snapshot for the same id still updates the bubble again.
+	// Each bubble ages on its own: updates to other bubbles never postpone it, and a late snapshot for the same id
+	// still updates the bubble again.
+	const bubbleSeenRef = useRef(new Map<string, { text: string; at: number }>());
 	useEffect(() => {
-		if (!state.transcriptMessages.some((m) => m.interim)) return;
-		const timer = setTimeout(() => {
-			dispatch({ type: CallActionType.UPDATE_TRANSCRIPT_MESSAGES, updater: settleInterimMessages });
-		}, STALE_INTERIM_MS);
+		const now = Date.now();
+		const due = nextStaleAt(state.transcriptMessages, bubbleSeenRef.current, now);
+		if (due === null) return;
+		const timer = setTimeout(
+			() => {
+				dispatch({
+					type: CallActionType.UPDATE_TRANSCRIPT_MESSAGES,
+					updater: (prev) => settleStaleInterimMessages(prev, new Map([...bubbleSeenRef.current].map(([id, v]) => [id, v.at])), Date.now()),
+				});
+			},
+			Math.max(due - now, 0)
+		);
 		return () => clearTimeout(timer);
 	}, [state.transcriptMessages]);
 
