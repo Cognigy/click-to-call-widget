@@ -38,6 +38,18 @@ export function upsertTranscriptMessage(prev: TranscriptMessage[], update: Trans
 	return next;
 }
 
+/** An interim bubble that gets no update for this long is shown as settled: the gateway has nothing more to say for it. */
+export const STALE_INTERIM_MS = 5000;
+
+/**
+ * Settles every bubble still marked interim. A bubble can stay interim for good when its final never arrives
+ * (the endpoint connection dropped mid-call); a later snapshot with the same id still updates it again.
+ */
+export function settleInterimMessages(prev: TranscriptMessage[]): TranscriptMessage[] {
+	if (!prev.some((m) => m.interim)) return prev;
+	return prev.map((m) => (m.interim ? { ...m, interim: false } : m));
+}
+
 /** Appends v1 transcript lines, dropping a repeat of the same line within one second. Only v1 lines count as a repeat: v2 bubbles carry a boolean `interim`, v1 lines omit it. */
 export function appendLegacyTranscriptMessages(prev: TranscriptMessage[], incoming: TranscriptMessage[]): TranscriptMessage[] {
 	const deduped = incoming.filter(

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { appendLegacyTranscriptMessages, toTranscriptUpdate, upsertTranscriptMessage } from "../helpers";
+import { appendLegacyTranscriptMessages, settleInterimMessages, toTranscriptUpdate, upsertTranscriptMessage } from "../helpers";
 import { SipSession } from "../utils/SipSession";
 import { SipClient } from "../utils/SipClient";
 import type { TranscriptMessage } from "../components/TranscriptDisplay";
@@ -131,5 +131,25 @@ describe("SipClient.call", () => {
 		const off = client();
 		off.place();
 		expect(off.call.mock.calls[0]?.[1].extraHeaders).toEqual(["X-Organisation-Id: o"]);
+	});
+});
+
+describe("settleInterimMessages", () => {
+	it("settles every interim bubble and leaves settled ones alone", () => {
+		const prev = [msg("b1", "Hi", true), msg("u1", "Yes")];
+		const next = settleInterimMessages(prev);
+		expect(next.map((m) => m.interim)).toEqual([false, false]);
+		expect(next[1]).toBe(prev[1]);
+	});
+
+	it("returns the same list when nothing is interim, so no re-render", () => {
+		const prev = [msg("b1", "Hi"), msg("u1", "Yes")];
+		expect(settleInterimMessages(prev)).toBe(prev);
+	});
+
+	it("a later snapshot with the same id reopens the settled bubble", () => {
+		const settled = settleInterimMessages([msg("b1", "Hi", true)]);
+		const next = upsertTranscriptMessage(settled, { id: "b1", originator: "bot", text: "Hi there", final: false }, 9);
+		expect(next[0]).toMatchObject({ text: "Hi there", interim: true });
 	});
 });

@@ -8,7 +8,13 @@ import CallControls from "./CallControls";
 import TranscriptSection from "./TranscriptSection";
 import { CallDurationDisplay } from "./CallDurationDisplay";
 import type { TranscriptMessage } from "./TranscriptDisplay";
-import { appendLegacyTranscriptMessages, upsertTranscriptMessage, type TranscriptUpdate } from "../helpers";
+import {
+	appendLegacyTranscriptMessages,
+	settleInterimMessages,
+	STALE_INTERIM_MS,
+	upsertTranscriptMessage,
+	type TranscriptUpdate,
+} from "../helpers";
 import { getLocalStore, shouldEnableEndCall, callReducer, initialCallState } from "../helpers";
 import { CallActionType, ActionTypes } from "../types";
 import type { IUpdateableSettings, IWidgetInstance } from "../types";
@@ -224,6 +230,16 @@ const VoiceBotWidget = forwardRef<IWidgetInstance>((_, ref) => {
 			}
 		};
 	}, [userAgentRef?.current, isDemoMode]);
+
+	// An interim bubble whose final never comes (endpoint connection dropped mid-call) must not stay pale for good.
+	// Every transcript change restarts the timer; a late snapshot for the same id still updates the bubble again.
+	useEffect(() => {
+		if (!state.transcriptMessages.some((m) => m.interim)) return;
+		const timer = setTimeout(() => {
+			dispatch({ type: CallActionType.UPDATE_TRANSCRIPT_MESSAGES, updater: settleInterimMessages });
+		}, STALE_INTERIM_MS);
+		return () => clearTimeout(timer);
+	}, [state.transcriptMessages]);
 
 	const handleStartCall = () => {
 		try {
