@@ -348,4 +348,29 @@ describe("VoiceBotWidget", () => {
 		expect(widget.getByText("Hello there")).toBeInTheDocument();
 		expect(widget.getByText("Hi bot")).toBeInTheDocument();
 	});
+
+	it("settles an interim bubble after 5 s without updates and reopens it on a later snapshot", async () => {
+		const widget = renderWidget(withTranscription(baseContext()));
+		fake.emitState({
+			status: "answered",
+			transcript: [
+				{ id: "b1", text: "Hi", originator: "bot", timestamp: Date.now(), interim: true },
+			],
+		});
+
+		expect(widget.getByText("Hi")).toHaveClass("webrtc_transcript_bubble_interim");
+
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(5_000);
+		});
+		expect(widget.getByText("Hi")).not.toHaveClass("webrtc_transcript_bubble_interim");
+
+		fake.emitState({
+			status: "answered",
+			transcript: [
+				{ id: "b1", text: "Hi there", originator: "bot", timestamp: Date.now(), interim: true },
+			],
+		});
+		expect(widget.getByText("Hi there")).toHaveClass("webrtc_transcript_bubble_interim");
+	});
 });

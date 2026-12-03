@@ -6,7 +6,7 @@ import { AudioWaveAnimation } from "./AudioWaveAnimation";
 import CallControls from "./CallControls";
 import TranscriptSection from "./TranscriptSection";
 import { CallDurationDisplay } from "./CallDurationDisplay";
-import { getLocalStore, shouldEnableEndCall } from "../helpers";
+import { getLocalStore, nextStaleAt, settleStaleInterimMessages, shouldEnableEndCall } from "../helpers";
 import { useWebrtcContext } from "./WebrtcContextProvider";
 import { useCallState } from "../hooks/useCallState";
 import { useCallSounds } from "../hooks/useCallSounds";
@@ -29,6 +29,36 @@ const VoiceBotWidget = () => {
 	useEffect(() => () => {
 		callAttemptRef.current++;
 	}, []);
+
+	// Settle any interim bubble that gets no update for STALE_INTERIM_MS: if the endpoint connection drops mid-call,
+	// its final never arrives and it would stay pale for good. A later snapshot with the same id still reopens it.
+	const bubbleSeenRef = useRef(new Map<string, { text: string; at: number }>());
+	const [staleCheckAt, setStaleCheckAt] = useState(0);
+	const transcriptMessages = useMemo(() => {
+		const seen = bubbleSeenRef.current;
+		if (state.transcript.length === 0) {
+			seen.clear();
+			return state.transcript;
+		}
+		const now = Math.max(Date.now(), staleCheckAt);
+		nextStaleAt(state.transcript, seen, now);
+		return settleStaleInterimMessages(
+			state.transcript,
+			new Map([...seen].map(([id, v]) => [id, v.at])),
+			now
+		);
+	}, [state.transcript, staleCheckAt]);
+
+	useEffect(() => {
+		const now = Date.now();
+		const due = nextStaleAt(transcriptMessages, bubbleSeenRef.current, now);
+		if (due === null) return;
+		const timer = setTimeout(
+			() => setStaleCheckAt(Math.max(Date.now(), due)),
+			Math.max(due - now, 0)
+		);
+		return () => clearTimeout(timer);
+	}, [transcriptMessages, staleCheckAt]);
 
 	const serverConfig = config?.endpointSettings?.webrtcWidgetConfig;
 	const overrides = config?.options?.widgetOverrides;
@@ -119,7 +149,6 @@ const VoiceBotWidget = () => {
 	const {
 		status: sessionStatus,
 		muted: isMuted,
-		transcript: transcriptMessages,
 		remoteStream,
 		localStream,
 	} = state;
