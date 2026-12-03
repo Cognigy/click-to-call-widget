@@ -22,10 +22,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/build-local-sdk
         with:
           node-version: 24
-          cache: npm
       - run: npm ci
       - run: npm test
       - run: npm run build

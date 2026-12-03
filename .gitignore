@@ -11,6 +11,7 @@ node_modules
 dist
 dist-ssr
 *.local
+click-to-call-sdk/
 
 # Editor directories and files
 webrtc
@@ -29,7 +30,6 @@ webrtc
 !.env.example
 
 public/config.json
-public/demo-audio/
 
 requirements/
 scripts/
