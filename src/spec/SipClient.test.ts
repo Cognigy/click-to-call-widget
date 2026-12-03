@@ -25,14 +25,14 @@ describe("SipClient", () => {
 		username: "user",
 	};
 
-	it("calls without extraHeaders when no organisationId/projectId is declared (legacy endpoint)", () => {
+	it("sends X-VG-CALL-CLIENT without identity headers when no organisationId/projectId is declared (legacy endpoint)", () => {
 		const client = new SipClient(baseClient, { wsUri: "wss://example.com" });
 
 		client.call("app-123");
 
 		expect(mockUaInstance.call).toHaveBeenCalledWith(
 			"app-123",
-			expect.objectContaining({ extraHeaders: [] })
+			expect.objectContaining({ extraHeaders: ["X-VG-CALL-CLIENT: click-to-call-widget"] })
 		);
 	});
 
@@ -47,7 +47,12 @@ describe("SipClient", () => {
 		expect(mockUaInstance.call).toHaveBeenCalledWith(
 			"app-123",
 			expect.objectContaining({
-				extraHeaders: ["X-Organisation-Id: org-1", "X-Project-Id: proj-1", "X-Endpoint-Id: endpoint-1"],
+				extraHeaders: [
+					"X-VG-CALL-CLIENT: click-to-call-widget",
+					"X-Organisation-Id: org-1",
+					"X-Project-Id: proj-1",
+					"X-Endpoint-Id: endpoint-1",
+				],
 			})
 		);
 	});
@@ -63,7 +68,11 @@ describe("SipClient", () => {
 		expect(mockUaInstance.call).toHaveBeenCalledWith(
 			"app-123",
 			expect.objectContaining({
-				extraHeaders: ["X-Organisation-Id: org-1", "X-Project-Id: proj-1"],
+				extraHeaders: [
+					"X-VG-CALL-CLIENT: click-to-call-widget",
+					"X-Organisation-Id: org-1",
+					"X-Project-Id: proj-1",
+				],
 			})
 		);
 	});
@@ -76,7 +85,10 @@ describe("SipClient", () => {
 
 		client.call("app-123");
 
-		expect(mockUaInstance.call).toHaveBeenCalledWith("app-123", expect.objectContaining({ extraHeaders: [] }));
+		expect(mockUaInstance.call).toHaveBeenCalledWith(
+			"app-123",
+			expect.objectContaining({ extraHeaders: ["X-VG-CALL-CLIENT: click-to-call-widget"] })
+		);
 	});
 
 	it("does not register but keeps the realm credentials for the INVITE challenge on a legacy endpoint", () => {
