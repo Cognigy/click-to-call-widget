@@ -12,6 +12,7 @@ function createClient(token: string): WebRTCClient | null {
 	try {
 		return new WebRTCClient({
 			endpointUrl: token,
+			callClient: "click-to-call-widget",
 			disconnectAfterCall: true,
 			// The SDK has no default; the widget keeps its 10 s call setup limit.
 			callSetupTimeoutMs: 10000,
