@@ -121,6 +121,73 @@ describe("SipClient", () => {
 		expect(UA).toHaveBeenCalledWith(expect.objectContaining({ uri: "sip:anonymous@sbc.example.com" }));
 	});
 
+	describe("call ticket", () => {
+		const TICKET = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ0In0.c2lnbmF0dXJl";
+		const runtimeUser = { ...runtimeClient, userId: "webrtc-demo-abc" };
+		const lastCallOptions = () => mockUaInstance.call.mock.calls[0][1];
+
+		it("sends X-VG-Call-Ticket after the other headers", () => {
+			new SipClient(runtimeUser, { wsUri: "wss://example.com" }).call("endpoint-1", { callTicket: TICKET });
+
+			expect(lastCallOptions().extraHeaders).toEqual([
+				"X-VG-CALL-CLIENT: click-to-call-widget",
+				"X-Organisation-Id: org-1",
+				"X-Project-Id: proj-1",
+				"X-Endpoint-Id: endpoint-1",
+				`X-VG-Call-Ticket: ${TICKET}`,
+			]);
+		});
+
+		it.each([
+			["a CR/LF header injection", `${TICKET}\r\nX-Injected: 1`],
+			["a value that is not a compact JWS", "not-a-jws"],
+			["an oversized value", `${"a".repeat(4096)}.b.c`],
+		])("drops %s instead of sending it", (_label, callTicket) => {
+			new SipClient(runtimeUser, { wsUri: "wss://example.com" }).call("endpoint-1", { callTicket });
+
+			const headers: string[] = lastCallOptions().extraHeaders;
+			expect(headers.some((h) => h.startsWith("X-VG-Call-Ticket"))).toBe(false);
+			expect(headers.some((h) => h.includes("X-Injected"))).toBe(false);
+		});
+
+		it("uses the ticket's userId as the From user when it differs from the UA's", () => {
+			new SipClient(runtimeUser, { wsUri: "wss://example.com" }).call("endpoint-1", {
+				callTicket: TICKET,
+				userId: "ticket-sub-1",
+			});
+
+			expect(lastCallOptions().fromUserName).toBe("ticket-sub-1");
+		});
+
+		it("keeps the UA's From user when the ticket's userId already matches it", () => {
+			new SipClient(runtimeUser, { wsUri: "wss://example.com" }).call("endpoint-1", {
+				callTicket: TICKET,
+				userId: "webrtc-demo-abc",
+			});
+
+			expect(lastCallOptions()).not.toHaveProperty("fromUserName");
+		});
+
+		it("replaces the anonymous From user of a runtime endpoint without userId", () => {
+			new SipClient(runtimeClient, { wsUri: "wss://example.com" }).call("endpoint-1", {
+				callTicket: TICKET,
+				userId: "ticket-sub-1",
+			});
+
+			expect(lastCallOptions().fromUserName).toBe("ticket-sub-1");
+		});
+
+		it.each([
+			["without a ticket", { userId: "ticket-sub-1" }],
+			["with a malformed ticket", { callTicket: "bad", userId: "ticket-sub-1" }],
+			["when the userId has whitespace", { callTicket: TICKET, userId: "a b\r\n" }],
+		])("does not change the From user %s", (_label, ticket) => {
+			new SipClient(runtimeUser, { wsUri: "wss://example.com" }).call("endpoint-1", ticket);
+
+			expect(lastCallOptions()).not.toHaveProperty("fromUserName");
+		});
+	});
+
 	it("throws on a ws:// URI (SC-8)", () => {
 		expect(() => new SipClient(baseClient, { wsUri: "ws://example.com" }))
 			.toThrow(/wss:/);

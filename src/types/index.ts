@@ -9,6 +9,11 @@ interface ISipConnectivityInfo {
 	applicationSid?: string;
 	password?: string;
 	realm?: string;
+	/** Runtime endpoints only: compact JWS (120 s, single use) the SBC requires as
+	 *  `X-VG-Call-Ticket` under the FedRAMP profile. Absent from older handshakes. */
+	callTicket?: string;
+	/** The ticket's `sub`; the INVITE's From user must equal it. */
+	userId?: string;
 }
 
 interface ITranscriptionConfig {

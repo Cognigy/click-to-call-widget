@@ -24,10 +24,34 @@ interface Client {
 	endpointId?: string;
 }
 
+/** From the handshake of a runtime endpoint; see `call()`. */
+export interface CallTicket {
+	callTicket?: string;
+	/** The ticket's `sub`. */
+	userId?: string;
+}
+
+// A compact JWS is three base64url segments. Checking the shape keeps CR/LF or a
+// second header out of the INVITE if the handshake response is tampered with.
+const CALL_TICKET_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const MAX_CALL_TICKET_LENGTH = 4096;
+// Visible ASCII only. JsSIP escapes the user part; this rules out whitespace,
+// control characters and values the UA URI could not have held either.
+const SIP_USER_PATTERN = /^[\x21-\x7e]{1,256}$/;
+
+const isCallTicket = (value: unknown): value is string =>
+	typeof value === "string" &&
+	value.length <= MAX_CALL_TICKET_LENGTH &&
+	CALL_TICKET_PATTERN.test(value);
+const isSipUser = (value: unknown): value is string =>
+	typeof value === "string" && SIP_USER_PATTERN.test(value);
+
 export class SipClient extends events.EventEmitter {
 	private _ua: IUA;
 	private _pcConfig?: RTCConfiguration;
 	private _identityHeaders: string[];
+	/** The user part of the UA URI, which JsSIP puts in the From header by default. */
+	private _uaUser: string;
 
 	constructor(client: Client, settings: ClientSettings) {
 		super();
@@ -59,10 +83,13 @@ export class SipClient extends events.EventEmitter {
 		// endpoints by their declared identity headers and challenges legacy ones on
 		// the INVITE itself, which JsSIP answers with the credentials below.
 		const isRuntime = !!(client.organisationId && client.projectId && client.endpointId);
+		this._uaUser = isRuntime
+			? client.userId || "anonymous"
+			: client.fullUsername.split("@")[0];
 		const ua = isRuntime
 			? {
 					// The host just has to parse — the resolver ignores it.
-					uri: `sip:${client.userId || "anonymous"}@${new URL(settings.wsUri).hostname}`,
+					uri: `sip:${this._uaUser}@${new URL(settings.wsUri).hostname}`,
 					sockets: [socket],
 					register: false,
 				}
@@ -105,9 +132,25 @@ export class SipClient extends events.EventEmitter {
 	 * `realtimeTranscription` announces `X-VG-C2C-Transcript: 2`: Voice Gateway then sends `_transcription_v2`
 	 * snapshots (interim + final, upsert by id) instead of final-only lines. An older gateway ignores the header
 	 * and keeps sending v1 lines, which the widget still handles.
+	 *
+	 * `callTicket` is sent as `X-VG-Call-Ticket`. The SBC refuses the INVITE unless its From user equals the
+	 * ticket's `sub`, so `userId` replaces the From user when it differs from the UA's. A malformed ticket is
+	 * dropped, and `userId` is ignored without a ticket.
 	 */
-	call(number: string, options: { realtimeTranscription?: boolean } = {}) {
+	call(
+		number: string,
+		options: { realtimeTranscription?: boolean } & CallTicket = {}
+	) {
 		console.log(`call() [number: ${number}]`);
+		const callTicket = isCallTicket(options.callTicket)
+			? options.callTicket
+			: undefined;
+		if (options.callTicket && !callTicket)
+			console.warn("[SipClient] Dropping a malformed call ticket");
+		const fromUserName =
+			callTicket && isSipUser(options.userId) && options.userId !== this._uaUser
+				? options.userId
+				: undefined;
 		this._ua.call(number, {
 			//typings are wrong, see node_modules/jssip/lib/RTCSession.js line 285
 			//@ts-ignore
@@ -116,10 +159,12 @@ export class SipClient extends events.EventEmitter {
 			},
 			mediaConstraints: { audio: true, video: false },
 			pcConfig: this._pcConfig,
+			...(fromUserName ? { fromUserName } : {}),
 			extraHeaders: [
 				"X-VG-CALL-CLIENT: click-to-call-widget",
 				...this._identityHeaders,
 				...(options.realtimeTranscription ? ["X-VG-C2C-Transcript: 2"] : []),
+				...(callTicket ? [`X-VG-Call-Ticket: ${callTicket}`] : []),
 			],
 		});
 	}
