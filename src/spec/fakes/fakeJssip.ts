@@ -165,6 +165,7 @@ export class FakeUA extends EventEmitter {
 				data?: Record<string, unknown>;
 				mediaConstraints?: Record<string, unknown>;
 				extraHeaders: string[];
+				fromUserName?: string;
 			}
 		) => {
 			this.callTimestamps.push(performance.now());

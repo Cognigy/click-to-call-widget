@@ -3,11 +3,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import useSip from "../hooks/useSip";
 import { SipClient } from "../utils/SipClient";
 import { SipSession } from "../utils/SipSession";
-import { useWebrtcContext } from "../components/WebrtcContextProvider";
+import { useWebrtcContext, useWebrtcEndpointUrl } from "../components/WebrtcContextProvider";
 
 // Mock the WebrtcContext
 vi.mock("../components/WebrtcContextProvider", () => ({
 	useWebrtcContext: vi.fn(),
+	useWebrtcEndpointUrl: vi.fn(),
 }));
 
 // Mock the Audio API
@@ -45,11 +46,13 @@ describe("useSip", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		(useWebrtcContext as any).mockReturnValue(mockConfig);
+		(useWebrtcEndpointUrl as any).mockReturnValue("");
 		vi.useFakeTimers();
 	});
 
 	afterEach(() => {
 		vi.useRealTimers();
+		vi.unstubAllGlobals();
 	});
 
 	it("should initialize SipClient on mount", () => {
@@ -168,7 +171,100 @@ describe("useSip", () => {
 
 		await vi.advanceTimersByTimeAsync(1200);
 
-		expect(mockCall).toHaveBeenCalledWith("endpoint-1");
+		expect(mockCall).toHaveBeenCalledWith("endpoint-1", expect.anything());
+	});
+
+	describe("call ticket (runtime endpoints)", () => {
+		const runtimeConfig = {
+			organisationId: "org-1",
+			projectId: "proj-1",
+			options: { userId: "webrtc-user 1@x" },
+			endpointSettings: {
+				endpointId: "endpoint-1",
+				sipConnectivityInfo: { wsUri: "wss://test.com" },
+			},
+		};
+		const handshake = (callTicket: string, userId: string) =>
+			Promise.resolve(
+				new Response(JSON.stringify({ endpointSettings: { sipConnectivityInfo: { callTicket, userId } } }), {
+					status: 200,
+				})
+			);
+		let mockCall: ReturnType<typeof vi.fn>;
+		let mockFetch: ReturnType<typeof vi.fn>;
+
+		beforeEach(() => {
+			(useWebrtcContext as any).mockReturnValue(runtimeConfig);
+			(useWebrtcEndpointUrl as any).mockReturnValue("https://endpoint.example/token-1");
+			mockCall = vi.fn();
+			(SipClient as any).mockImplementation(() => ({ start: vi.fn(), on: vi.fn(), stop: vi.fn(), call: mockCall }));
+			mockFetch = vi.fn(() => handshake("t.k.1", "sub-1"));
+			vi.stubGlobal("fetch", mockFetch);
+		});
+
+		it("fetches the handshake with the URL-encoded userId and passes its ticket and userId to call()", async () => {
+			const { result } = renderHook(() => useSip());
+			result.current.startCall({ realtimeTranscription: true });
+			await vi.advanceTimersByTimeAsync(1200);
+
+			expect(mockFetch).toHaveBeenCalledTimes(1);
+			expect(String(mockFetch.mock.calls[0][0])).toBe("https://endpoint.example/token-1?userId=webrtc-user+1%40x");
+			expect(mockCall).toHaveBeenCalledWith("endpoint-1", {
+				realtimeTranscription: true,
+				callTicket: "t.k.1",
+				userId: "sub-1",
+			});
+		});
+
+		it("fetches a fresh handshake for every call", async () => {
+			mockFetch.mockImplementationOnce(() => handshake("t.k.1", "sub-1"));
+			mockFetch.mockImplementationOnce(() => handshake("t.k.2", "sub-1"));
+			const { result } = renderHook(() => useSip());
+
+			result.current.startCall();
+			await vi.advanceTimersByTimeAsync(1200);
+			result.current.endCall();
+			result.current.startCall();
+			await vi.advanceTimersByTimeAsync(1200);
+
+			expect(mockFetch).toHaveBeenCalledTimes(2);
+			expect(mockCall.mock.calls.map(([, opts]) => opts.callTicket)).toEqual(["t.k.1", "t.k.2"]);
+		});
+
+		it("still calls, without a ticket, when the handshake fails", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			mockFetch.mockImplementation(() => Promise.resolve(new Response("", { status: 503 })));
+			const { result } = renderHook(() => useSip());
+			result.current.startCall();
+			await vi.advanceTimersByTimeAsync(1200);
+
+			expect(mockCall).toHaveBeenCalledTimes(1);
+			expect(mockCall.mock.calls[0][1].callTicket).toBeUndefined();
+		});
+
+		it("does not call when the call is ended while the handshake is in flight", async () => {
+			let resolve!: (r: Response) => void;
+			mockFetch.mockImplementation(() => new Promise<Response>((r) => (resolve = r)));
+			const { result } = renderHook(() => useSip());
+			result.current.startCall();
+			await vi.advanceTimersByTimeAsync(1200);
+
+			result.current.endCall();
+			resolve(await handshake("t.k.1", "sub-1"));
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(mockCall).not.toHaveBeenCalled();
+		});
+
+		it("does not fetch a handshake for a legacy endpoint and calls exactly as before", async () => {
+			(useWebrtcContext as any).mockReturnValue(legacyConfigWithIds);
+			const { result } = renderHook(() => useSip());
+			result.current.startCall();
+			await vi.advanceTimersByTimeAsync(1200);
+
+			expect(mockFetch).not.toHaveBeenCalled();
+			expect(mockCall).toHaveBeenCalledWith("app-123");
+		});
 	});
 
 	const legacyConfigWithIds = {

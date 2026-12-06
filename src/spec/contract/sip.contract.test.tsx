@@ -13,6 +13,7 @@ import {
 	mountWidget,
 	runtimeConfig,
 	serveConfig,
+	serveConfigWithTicket,
 } from "./harness";
 import "../../main";
 
@@ -93,6 +94,39 @@ describe("SIP contract", () => {
 			"X-Project-Id: proj-1",
 			"X-Endpoint-Id: ep-1",
 		]);
+	});
+
+	describe("call ticket", () => {
+		const TICKET = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJzdWItOSJ9.c2lnbmF0dXJl";
+		const ticketHeaders = (headers: string[]) => headers.filter((h) => h.startsWith("X-VG-Call-Ticket"));
+
+		it("runtime endpoint: fetches a fresh handshake with ?userId= per call and sends its ticket and From user", async () => {
+			const requests = serveConfigWithTicket(runtimeConfig(), TICKET, "sub-9");
+			await mountWidget({ userId: "u-1" });
+			await clickCall();
+			await waitFor(() => expect(lastUA().call).toHaveBeenCalled(), { timeout: 3000 });
+
+			const ticketRequests = requests.filter((url) => new URL(url).searchParams.get("userId") === "u-1");
+			expect(ticketRequests).toHaveLength(1);
+			const [target, opts] = lastUA().call.mock.calls[0];
+			expect(target).toBe("ep-1");
+			expect(ticketHeaders(opts.extraHeaders)).toEqual([`X-VG-Call-Ticket: ${TICKET}`]);
+			// The UA was built for u-1; the INVITE's From user must be the ticket's sub.
+			expect(lastUA().config.uri).toBe("sip:u-1@sbc.example.com");
+			expect(opts.fromUserName).toBe("sub-9");
+		});
+
+		it("legacy endpoint: fetches no extra handshake and sends no ticket", async () => {
+			const requests = serveConfigWithTicket(legacyConfigWithEndpointId(), TICKET, "sub-9");
+			await mountWidget({ userId: "u-1" });
+			await clickCall();
+			await waitFor(() => expect(lastUA().call).toHaveBeenCalled(), { timeout: 3000 });
+
+			expect(requests).toHaveLength(1);
+			const [, opts] = lastUA().call.mock.calls[0];
+			expect(ticketHeaders(opts.extraHeaders)).toEqual([]);
+			expect(opts.fromUserName).toBeUndefined();
+		});
 	});
 
 	it("places the INVITE only after the 1.2s ringing lead-in and plays the ringing tone", async () => {

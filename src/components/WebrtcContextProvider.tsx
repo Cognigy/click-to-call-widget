@@ -65,6 +65,10 @@ export const initialState: IWebrtcContext = {
 export const WebrtcContext = createContext(initialState);
 export const WebrtcDispatchContext = createContext<Dispatch<any>>(() => {});
 export const useWebrtcDispatch = () => useContext(WebrtcDispatchContext);
+// The handshake URL. useSip fetches it again before each runtime call, because
+// the call ticket in the response is short-lived and single use.
+const WebrtcEndpointUrlContext = createContext("");
+export const useWebrtcEndpointUrl = () => useContext(WebrtcEndpointUrlContext);
 
 function mergeUpdate(target: IUpdateableSettings, update: IUpdateableSettings): IUpdateableSettings {
 	const { webrtcWidgetConfig, settings } = update;
@@ -219,7 +223,9 @@ export const WebrtcContextProvider = ({
 	return (
 		<WebrtcContext.Provider value={state}>
 			<WebrtcDispatchContext.Provider value={dispatch}>
-				{children}
+				<WebrtcEndpointUrlContext.Provider value={urlWithToken}>
+					{children}
+				</WebrtcEndpointUrlContext.Provider>
 			</WebrtcDispatchContext.Provider>
 		</WebrtcContext.Provider>
 	);

@@ -1,11 +1,42 @@
 import { useCallback, useEffect, useRef } from "react";
-import { SipClient } from "../utils/SipClient";
+import { type CallTicket, SipClient } from "../utils/SipClient";
 import * as sounds from "../constants/sounds";
 import type { SipSession } from "../utils/SipSession";
-import { useWebrtcContext } from "../components/WebrtcContextProvider";
+import {
+	useWebrtcContext,
+	useWebrtcEndpointUrl,
+} from "../components/WebrtcContextProvider";
+
+/**
+ * Fetches a fresh handshake for its call ticket: the ticket is valid for 120 s and
+ * single use, so the one from the config load cannot serve a later call. Any
+ * failure yields no ticket and the call still goes out, because only an SBC under
+ * the FedRAMP profile requires one; it then refuses the INVITE like any other.
+ */
+async function fetchCallTicket(
+	endpointUrl: string,
+	userId?: string
+): Promise<CallTicket> {
+	if (!endpointUrl) return {};
+	try {
+		const url = new URL(endpointUrl, window.location.href);
+		if (userId) url.searchParams.set("userId", userId);
+		const response = await fetch(url);
+		if (!response.ok)
+			throw new Error(`handshake returned HTTP ${response.status}`);
+		const data = await response.json();
+		const { callTicket, userId: ticketUserId } =
+			data?.endpointSettings?.sipConnectivityInfo ?? {};
+		return { callTicket, userId: ticketUserId };
+	} catch (error) {
+		console.warn("[useSip] No call ticket, calling without one:", error);
+		return {};
+	}
+}
 
 export default function useSip() {
 	const config = useWebrtcContext();
+	const endpointUrl = useWebrtcEndpointUrl();
 
 	// sip user agent for currently-selected client
 	const sipclient = useRef<SipClient>(null);
@@ -15,6 +46,9 @@ export default function useSip() {
 	const isRingAudioPlayingRef = useRef(false);
 	const ringTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const ringingAudioRef = useRef<HTMLAudioElement | null>(null);
+	// Identifies the call placeCall() started; endCall() or unmount clears it, so a
+	// ticket that arrives afterwards does not place a call nobody wants any more.
+	const callAttemptRef = useRef<object | null>(null);
 
 	// Listeners registered by the embedder through the widget's public `on()`.
 	// Kept here, not only on the client, because the client does not exist until
@@ -173,6 +207,7 @@ export default function useSip() {
 			return () => {
 				const ua = sipclient.current;
 				ua?.stop();
+				callAttemptRef.current = null;
 				if (ringTimeoutRef.current) {
 					clearTimeout(ringTimeoutRef.current);
 					ringTimeoutRef.current = null;
@@ -203,15 +238,29 @@ export default function useSip() {
 			clearTimeout(ringTimeoutRef.current);
 		}
 
-		ringTimeoutRef.current = setTimeout(() => {
+		// Only runtime endpoints get a ticket. It is fetched during the ringing
+		// lead-in, so the INVITE is not delayed and the ticket is at most ~1.2 s old.
+		const ticket = endpointId
+			? fetchCallTicket(endpointUrl, userId)
+			: undefined;
+		const attempt = {};
+		callAttemptRef.current = attempt;
+
+		ringTimeoutRef.current = setTimeout(async () => {
 			stopRingingAudio();
 			// The dialed user part is no longer parsed for routing once identity is
 			// declared via headers — it's forwarded as-is for CDR/logging purposes
 			// only, so a bare endpointId is enough there; legacy endpoints keep
 			// dialing app-<applicationSid>.
 			const target = endpointId ?? `app-${applicationSid}`;
-			if (options) ua.call(target, options);
-			else ua.call(target);
+			if (!ticket) {
+				if (options) ua.call(target, options);
+				else ua.call(target);
+				return;
+			}
+			const callTicket = await ticket;
+			if (callAttemptRef.current !== attempt) return;
+			ua.call(target, { ...options, ...callTicket });
 		}, 1200);
 
 		return true;
@@ -221,6 +270,7 @@ export default function useSip() {
 		const ua = sipclient.current;
 		if (!ua) return;
 		ua.stop();
+		callAttemptRef.current = null;
 
 		if (ringTimeoutRef.current) {
 			clearTimeout(ringTimeoutRef.current);

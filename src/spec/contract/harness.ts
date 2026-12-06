@@ -92,6 +92,37 @@ export function serveConfig(config: unknown): void {
 	);
 }
 
+/**
+ * Serves `config` and, like service-endpoint, adds a call ticket for `ticketUserId`
+ * when the handshake carries `?userId=`. Returns the URL of every handshake request.
+ */
+export function serveConfigWithTicket(
+	config: ReturnType<typeof baseConfig>,
+	callTicket: string,
+	ticketUserId: string
+): string[] {
+	const requests: string[] = [];
+	server.use(
+		http.get("*/cfg-token", ({ request }) => {
+			requests.push(request.url);
+			if (!new URL(request.url).searchParams.has("userId"))
+				return HttpResponse.json(config);
+			return HttpResponse.json({
+				...config,
+				endpointSettings: {
+					...config.endpointSettings,
+					sipConnectivityInfo: {
+						...config.endpointSettings.sipConnectivityInfo,
+						callTicket,
+						userId: ticketUserId,
+					},
+				},
+			});
+		})
+	);
+	return requests;
+}
+
 export async function mountWidget(options?: IOptions): Promise<LegacyWidget> {
 	const widget = (await window.initWebRTCWidget("/cfg-token", options)) as LegacyWidget;
 	// Lets effects build the SIP client before the first click.
