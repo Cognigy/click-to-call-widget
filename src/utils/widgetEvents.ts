@@ -1,23 +1,34 @@
 import type { EventName, WebRTCClient } from "@cognigy/click-to-call-sdk";
 
+import { createLegacyWidgetApi, type LegacyWidgetApi } from "../legacy/legacyWidgetApi";
+
 type Handler = (...args: any[]) => void;
 
 // Connection events that used to pass an object; keep that so `({ code })` handlers don't throw.
 const CONNECTION_EVENTS = new Set<string>(["connecting", "connected", "disconnected"]);
 
-// Pre-SDK session events: sessions are no longer wrapped per call.
-const REMOVED_EVENTS = new Set<string>(["newRTCSession", "session"]);
+// Pre-SDK events that deliver a legacy session object: deprecated, still supported.
+const LEGACY_SESSION_EVENTS = new Set<string>(["newRTCSession", "session"]);
 
 /**
- * `widget.on(event, handler)`: subscribes to the SDK client's events by their SDK names.
+ * `widget.on(event, handler)`. SDK event names go straight to the SDK client. The legacy
+ * `newRTCSession`/`session` events go to the compatibility shim, which is built on first use.
  * Inert without WebRTC. Listeners go away with `client.destroy()`.
  */
 export function createWidgetOn(client: WebRTCClient | null) {
+	let legacy: LegacyWidgetApi | null = null;
+	let warned = false;
+
 	return (event: string, handler: Handler): void => {
-		if (REMOVED_EVENTS.has(event)) {
-			console.warn(
-				`[webrtc-widget] widget.on("${event}") is no longer supported; use "sessionCreated" and the other @cognigy/click-to-call-sdk events`
-			);
+		if (LEGACY_SESSION_EVENTS.has(event)) {
+			if (!warned) {
+				warned = true;
+				console.warn(
+					`[webrtc-widget] widget.on("${event}") is deprecated but still supported. New features ship only as @cognigy/click-to-call-sdk events such as "sessionCreated"; see "Legacy session API" in the widget README.`
+				);
+			}
+			legacy ??= createLegacyWidgetApi(client);
+			legacy.on(event, handler);
 			return;
 		}
 		if (!client) return;
