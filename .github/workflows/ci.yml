@@ -53,7 +53,7 @@ jobs:
           path: dist/webRTCWidget.js
           retention-days: 7
       # CGY-52683 throwaway: the SDK#22 package the widget was built with, for the Interaction Panel test build.
-      - run: npm pack ./click-to-call-sdk --pack-destination sdk-pack
+      - run: mkdir -p sdk-pack && npm pack ./click-to-call-sdk --pack-destination sdk-pack
       - uses: actions/upload-artifact@v4
         with:
           name: click-to-call-sdk-pack
