@@ -134,23 +134,19 @@ describe("legacy widget API", () => {
 		const { client, widget, sessions } = setup();
 		const boom = new Error("boom");
 		const after = vi.fn();
-		widget.on("connected", () => {
-			throw boom;
-		});
-		widget.on("connected", after);
 		widget.on("newRTCSession", () => {
 			throw boom;
 		});
+		widget.on("newRTCSession", after);
 
-		expect(() => client.emit("connected")).not.toThrow();
-		expect(after).toHaveBeenCalled();
 		expect(() => client.emit("sessionCreated", callSession("s-1"))).not.toThrow();
+		expect(after).toHaveBeenCalled();
 		sessions[0].on("ringing", () => {
 			throw boom;
 		});
 		expect(() => client.emit("ringing", callSession("s-1", "ringing"))).not.toThrow();
 
-		expect(error).toHaveBeenCalledTimes(3);
+		expect(error).toHaveBeenCalledTimes(2);
 		expect(error).toHaveBeenCalledWith("[webrtc-widget] legacy handler failed", boom);
 	});
 
@@ -159,40 +155,39 @@ describe("legacy widget API", () => {
 		expect(() => widget.on("registrationFailed", vi.fn())).not.toThrow();
 	});
 
-	it("forwards connecting, connected and disconnected without the client", () => {
-		const { client, widget } = setup();
-		const calls: [string, unknown][] = [];
-		for (const name of ["connecting", "connected", "disconnected"]) {
-			widget.on(name, (data: unknown) => calls.push([name, data]));
-		}
+	it("forwards transcriptionUpdate snapshots to the current session", () => {
+	const { client, sessions } = setup();
+	client.emit("sessionCreated", callSession("s-1"));
+	const updates: unknown[] = [];
+	sessions[0].on("transcriptionUpdate", (u: unknown) => updates.push(u));
 
-		client.emit("connecting");
-		client.emit("connected");
-		client.emit("disconnected", { code: 1006, reason: "gone" });
+	const interim = { id: "b-1", originator: "bot", text: "Hel", final: false };
+	client.emit("transcriptionUpdate", interim);
 
-		expect(calls).toEqual([
-			["connecting", {}],
-			["connected", {}],
-			["disconnected", { code: 1006, reason: "gone" }],
-		]);
-	});
+	expect(updates).toEqual([interim]);
+});
 
-	// The client carries the SIP password (CTCW-AU3-002).
-	it("never emits the client object on UA events", () => {
-		const { client, widget } = setup();
-		const handler = vi.fn();
-		const names = ["connecting", "connected", "disconnected"];
-		for (const name of names) widget.on(name, handler);
+it("delivers a final realtime snapshot also as a v1 transcription, like the pre-SDK widget", () => {
+	const { client, sessions } = setup();
+	client.emit("sessionCreated", callSession("s-1"));
+	const transcriptions: unknown[] = [];
+	sessions[0].on("transcription", (t: unknown) => transcriptions.push(t));
 
-		for (const name of names) client.emit(name, { cause: "x" });
+	client.emit("transcriptionUpdate", { id: "b-1", originator: "bot", text: "Hel", final: false });
+	client.emit("transcriptionUpdate", { id: "b-1", originator: "bot", text: "   ", final: true });
+	client.emit("transcriptionUpdate", { id: "b-1", originator: "bot", text: "Hello", final: true });
 
-		expect(handler).toHaveBeenCalledTimes(names.length);
-		for (const [payload] of handler.mock.calls) {
-			expect(payload).not.toHaveProperty("client");
-		}
-	});
+	expect(transcriptions).toEqual([{ originator: "bot", messages: [{ text: "Hello" }] }]);
+});
 
-	it("does not subscribe to the client's error event", () => {
+it("does not subscribe to connection events; widget.on forwards those itself", () => {
+	const { client } = setup();
+	expect(client.listenerCount("connecting")).toBe(0);
+	expect(client.listenerCount("connected")).toBe(0);
+	expect(client.listenerCount("disconnected")).toBe(0);
+});
+
+it("does not subscribe to the client's error event", () => {
 		const { client } = setup();
 		expect(client.listenerCount("error")).toBe(0);
 	});

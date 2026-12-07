@@ -3,6 +3,7 @@ import type {
 	CallSession,
 	ExtendedRTCSession,
 	SessionStatus,
+	TranscriptionUpdate,
 	WebRTCClient,
 } from "@cognigy/click-to-call-sdk";
 
@@ -12,10 +13,6 @@ type Handler = (...args: any[]) => void;
 export interface LegacyWidgetApi {
 	on(event: string, handler: Handler): void;
 }
-
-// UA-level events the old SipClient re-emitted. `client` is no longer
-// included: it carried the SIP password (CTCW-AU3-002).
-const CLIENT_EVENTS = ["connecting", "connected", "disconnected"] as const;
 
 // Integrator code must never break the widget.
 function safeCall(handler: Handler, args: unknown[]): void {
@@ -68,9 +65,12 @@ function logFailure(action: string) {
 }
 
 /**
+ * @deprecated Legacy (pre-SDK) widget API, kept for existing embeds. New integrations use the
+ * SDK events on `widget.on` (`sessionCreated`, `ringing`, `answered`, `ended`, `infoReceived`, …).
+ *
  * The session object `newRTCSession`/`session` handlers receive, shaped like the
  * old SipSession. Events: ringing, answered + accepted, newInfo, transcription,
- * failed, ended + terminated, change. It only forwards while it is the latest
+ * transcriptionUpdate, failed, ended + terminated, change. It only forwards while it is the latest
  * session and until it ends. Its methods act on the client's current call, also
  * once a newer session has detached it (REFER/replaces continues the same call),
  * but are no-ops after its own call ended, so a stale handle never hits a later call.
@@ -184,6 +184,18 @@ export class LegacySession extends Emitter {
 			case "transcription":
 				this.emit("transcription", payload);
 				break;
+			case "transcriptionUpdate": {
+				this.emit("transcriptionUpdate", payload);
+				// The pre-SDK widget also delivered each finalized realtime bubble as a v1 `transcription`.
+				const update = payload as TranscriptionUpdate;
+				if (update.final && update.text.trim()) {
+					this.emit("transcription", {
+						originator: update.originator,
+						messages: [{ text: update.text }],
+					});
+				}
+				break;
+			}
 			case "failed":
 				this._done = this._over = true;
 				this._setStatus("failed");
@@ -211,9 +223,6 @@ class LegacyWidget extends Emitter implements LegacyWidgetApi {
 		super();
 		// Without WebRTC there is no client: handlers can be added but never fire.
 		if (!client) return;
-		for (const name of CLIENT_EVENTS) {
-			client.on(name, (data?: object) => this.emit(name, { ...data }));
-		}
 		client.on("sessionCreated", (session) => {
 			this.current?._detach();
 			const legacy = new LegacySession(client, session);
@@ -230,12 +239,15 @@ class LegacyWidget extends Emitter implements LegacyWidgetApi {
 		// INFO events carry no session; they belong to the current one.
 		client.on("infoReceived", (data) => this.current?._handle("infoReceived", null, data));
 		client.on("transcription", (data) => this.current?._handle("transcription", null, data));
+		client.on("transcriptionUpdate", (update: TranscriptionUpdate) =>
+			this.current?._handle("transcriptionUpdate", null, update)
+		);
 	}
 }
 
 /**
- * Builds the pre-SDK widget API (`widget.on(event, handler)`) on top of a
- * WebRTCClient (inert for null). Listeners go away with `client.destroy()`.
+ * @deprecated See LegacySession. Builds the pre-SDK `newRTCSession`/`session` events on top
+ * of a WebRTCClient (inert for null). Listeners go away with `client.destroy()`.
  */
 export function createLegacyWidgetApi(client: WebRTCClient | null): LegacyWidgetApi {
 	return new LegacyWidget(client);
