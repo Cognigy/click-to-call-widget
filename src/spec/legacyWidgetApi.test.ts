@@ -156,38 +156,38 @@ describe("legacy widget API", () => {
 	});
 
 	it("forwards transcriptionUpdate snapshots to the current session", () => {
-	const { client, sessions } = setup();
-	client.emit("sessionCreated", callSession("s-1"));
-	const updates: unknown[] = [];
-	sessions[0].on("transcriptionUpdate", (u: unknown) => updates.push(u));
+		const { client, sessions } = setup();
+		client.emit("sessionCreated", callSession("s-1"));
+		const updates: unknown[] = [];
+		sessions[0].on("transcriptionUpdate", (u: unknown) => updates.push(u));
 
-	const interim = { id: "b-1", originator: "bot", text: "Hel", final: false };
-	client.emit("transcriptionUpdate", interim);
+		const interim = { id: "b-1", originator: "bot", text: "Hel", final: false };
+		client.emit("transcriptionUpdate", interim);
 
-	expect(updates).toEqual([interim]);
-});
+		expect(updates).toEqual([interim]);
+	});
 
-it("delivers a final realtime snapshot also as a v1 transcription, like the pre-SDK widget", () => {
-	const { client, sessions } = setup();
-	client.emit("sessionCreated", callSession("s-1"));
-	const transcriptions: unknown[] = [];
-	sessions[0].on("transcription", (t: unknown) => transcriptions.push(t));
+	it("delivers a final realtime snapshot also as a v1 transcription, like the pre-SDK widget", () => {
+		const { client, sessions } = setup();
+		client.emit("sessionCreated", callSession("s-1"));
+		const transcriptions: unknown[] = [];
+		sessions[0].on("transcription", (t: unknown) => transcriptions.push(t));
 
-	client.emit("transcriptionUpdate", { id: "b-1", originator: "bot", text: "Hel", final: false });
-	client.emit("transcriptionUpdate", { id: "b-1", originator: "bot", text: "   ", final: true });
-	client.emit("transcriptionUpdate", { id: "b-1", originator: "bot", text: "Hello", final: true });
+		client.emit("transcriptionUpdate", { id: "b-1", originator: "bot", text: "Hel", final: false });
+		client.emit("transcriptionUpdate", { id: "b-1", originator: "bot", text: "   ", final: true });
+		client.emit("transcriptionUpdate", { id: "b-1", originator: "bot", text: "Hello", final: true });
 
-	expect(transcriptions).toEqual([{ originator: "bot", messages: [{ text: "Hello" }] }]);
-});
+		expect(transcriptions).toEqual([{ originator: "bot", messages: [{ text: "Hello" }] }]);
+	});
 
-it("does not subscribe to connection events; widget.on forwards those itself", () => {
-	const { client } = setup();
-	expect(client.listenerCount("connecting")).toBe(0);
-	expect(client.listenerCount("connected")).toBe(0);
-	expect(client.listenerCount("disconnected")).toBe(0);
-});
+	it("does not subscribe to connection events; widget.on forwards those itself", () => {
+		const { client } = setup();
+		expect(client.listenerCount("connecting")).toBe(0);
+		expect(client.listenerCount("connected")).toBe(0);
+		expect(client.listenerCount("disconnected")).toBe(0);
+	});
 
-it("does not subscribe to the client's error event", () => {
+	it("does not subscribe to the client's error event", () => {
 		const { client } = setup();
 		expect(client.listenerCount("error")).toBe(0);
 	});
@@ -283,5 +283,27 @@ it("does not subscribe to the client's error event", () => {
 		expect(once).toHaveBeenCalledTimes(1);
 		expect(off).not.toHaveBeenCalled();
 		expect(removed).not.toHaveBeenCalled();
+	});
+
+	it("session emitter also supports addListener and removeAllListeners, like the pre-SDK EventEmitter", () => {
+		const { client, sessions } = setup();
+		client.emit("sessionCreated", callSession("s-1"));
+		const session = sessions[0];
+		const added = vi.fn();
+		const ringing = vi.fn();
+		session.addListener("change", added);
+		session.on("ringing", ringing);
+
+		client.emit("ringing", callSession("s-1", "ringing"));
+		expect(added).toHaveBeenCalledTimes(1);
+		expect(ringing).toHaveBeenCalledTimes(1);
+
+		session.removeAllListeners("change");
+		client.emit("answered", callSession("s-1", "answered"));
+		expect(added).toHaveBeenCalledTimes(1);
+
+		session.removeAllListeners();
+		client.emit("ringing", callSession("s-1", "ringing"));
+		expect(ringing).toHaveBeenCalledTimes(1);
 	});
 });

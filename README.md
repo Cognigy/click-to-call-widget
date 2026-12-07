@@ -83,7 +83,7 @@ Provides essential call controls including:
 
 ### Events
 
-> **API direction.** New widget APIs follow the [`@cognigy/click-to-call-sdk`](https://github.com/Cognigy/click-to-call-sdk): SDK event names and payloads on `widget.on`, and SDK-style methods for anything added later. The legacy session API (`newRTCSession` / `session` and the session object, see [Legacy session API](#legacy-session-api-deprecated)) keeps working for existing embeds, but it is frozen: no new events or methods are added to it. Removal, if any, happens only in a major release and is announced in the release notes. Build new integrations on the SDK events.
+> **API direction.** New widget APIs follow the [`@cognigy/click-to-call-sdk`](https://github.com/Cognigy/click-to-call-sdk): SDK event names and payloads on `widget.on`, and SDK-style methods for anything added later. The legacy session API (`newRTCSession` / `session` and the session object, see [Legacy session API](#legacy-session-api-deprecated)) keeps working for existing embeds, but it is frozen: no new events or methods are added to it. Removal, if any, happens only in a major release and is announced in the release notes. Build new integrations on the SDK events for listening; for sending INFO messages or controlling a call, the legacy session is still the way until an SDK-style method is added (it logs a one-time deprecation warning).
 
 `initWebRTCWidget(token, options, callback)` resolves to the widget instance (and passes it to the optional callback). It has two methods: `on(event, handler)` and `updateSettings()` (see below).
 
@@ -137,7 +137,7 @@ window.initWebRTCWidget(token, options).then((widget) => {
 
 **Session events:** `ringing`, `answered` (also as `accepted`), `newInfo` (`{ originator, info }`, transcription INFO excluded), `transcription` (`{ originator, messages: [{ text }] }`, also for each finalized realtime snapshot), `transcriptionUpdate` (`{ id, originator, text, final }`), `failed`, `ended` (also as `terminated`), `change`.
 
-**Session methods:** `sendInfo(text, data)` sends `application/json` `{ text, data }` (needs an answered call). Also `terminate()`, `mute()`, `unmute()`, `sendDtmf(tones)`, and the emitter methods `on`, `once`, `off`, `removeListener`. Getters: `id`, `status`, `muted`, `jssipRtcSession` (advanced and unstable).
+**Session methods:** `sendInfo(text, data)` sends `application/json` `{ text, data }` (needs an answered call). Also `terminate()`, `mute()`, `unmute()`, `sendDtmf(tones)`, and the emitter methods `on`, `addListener`, `once`, `off`, `removeListener`, `removeAllListeners`. Getters: `id`, `status`, `muted`, `jssipRtcSession` (advanced and unstable).
 
 A session stops emitting once its call ends. Its methods do nothing after that, so a stale handle never affects a later call.
 
@@ -145,6 +145,9 @@ A session stops emitting once its call ends. Its methods do nothing after that, 
 
 - `terminate(code, reason)` ignores its arguments and always ends the call with 480 "Ended by user".
 - `sendInfo(text)` without data sends `data: {}`.
+- `sendInfo`, `mute`, `unmute` and `sendDtmf` need an answered call; called earlier (for example from a `ringing` handler) they do nothing and log an error. Before, INFO could be sent while ringing.
+- `accepted` and `ended` now fire. Before, only `answered`, `failed` and `terminated` fired, although `accepted` and `ended` were documented. A handler bound to both `ended` and `terminated` now runs twice.
+- Session objects are no longer Node `EventEmitter`s: only the emitter methods listed above exist (no `prependListener`, `listenerCount`, `emit`, …).
 - `hold`/`unhold`, `answer`, `setActive`, `direction`, `duration`, `number`, `endInfo` and the `peerconnection`, `close` and `active` session events are not available.
 - `connecting`, `connected` and `disconnected` payloads no longer carry `client` or `socket`; `disconnected` carries `{ code, reason }`.
 - `disconnected` fires after every call, including a remote hangup, because the widget disconnects after each call.

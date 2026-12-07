@@ -44,6 +44,16 @@ class Emitter {
 		return this.off(event, handler);
 	}
 
+	addListener(event: string, handler: Handler): this {
+		return this.on(event, handler);
+	}
+
+	removeAllListeners(event?: string): this {
+		if (event === undefined) this.handlers.clear();
+		else this.handlers.delete(event);
+		return this;
+	}
+
 	once(event: string, handler: Handler): this {
 		const wrapper: OnceHandler = (...args) => {
 			this.off(event, wrapper);
