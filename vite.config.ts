@@ -13,12 +13,20 @@ const WIDGET_VERSION = process.env.WIDGET_VERSION || "dev";
 // Puts the version on the bundle's first line, so any copy of it (e.g. Cognigy.AI's static
 // files) shows which release it is. Rollup's `banner` would land after Vite's helper prelude
 // and be stripped by terser, so it is added once the chunk is final, before compression.
+// The banner adds one generated line, so a source map (dev builds) gets one empty line
+// of mappings (a leading ";") to stay aligned.
 const versionBanner = (): Plugin => ({
 	name: "version-banner",
 	generateBundle(_options, bundle) {
 		for (const chunk of Object.values(bundle)) {
-			if (chunk.type === "chunk" && chunk.isEntry) {
-				chunk.code = `/*! @cognigy/click-to-call-widget ${WIDGET_VERSION} */\n${chunk.code}`;
+			if (chunk.type !== "chunk" || !chunk.isEntry) continue;
+			chunk.code = `/*! @cognigy/click-to-call-widget ${WIDGET_VERSION} */\n${chunk.code}`;
+			if (chunk.map) chunk.map.mappings = `;${chunk.map.mappings}`;
+			const mapAsset = bundle[`${chunk.fileName}.map`];
+			if (mapAsset?.type === "asset") {
+				const map = JSON.parse(String(mapAsset.source));
+				map.mappings = `;${map.mappings}`;
+				mapAsset.source = JSON.stringify(map);
 			}
 		}
 	},
