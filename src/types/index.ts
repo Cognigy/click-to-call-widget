@@ -107,6 +107,16 @@ type IUpdateableSettings = {
 };
 
 interface IWidgetInstance {
+	/**
+	 * Subscribe to call events.
+	 *
+	 * Recommended: the `@cognigy/click-to-call-sdk` event names and payloads (`sessionCreated`,
+	 * `ringing`, `answered`, `ended`, `failed`, `infoReceived`, `transcription`, `transcriptionUpdate`,
+	 * `connecting`, `connected`, `disconnected`, …). New widget APIs follow this style.
+	 *
+	 * Deprecated, still supported: `newRTCSession` / `session`, which deliver a legacy session object
+	 * (`session.on(...)`, `sendInfo`, `terminate`, `mute`, `unmute`, `sendDtmf`). It is frozen and gets no new features.
+	 */
 	on: (event: string, handler: (...args: any[]) => void) => void;
 	updateSettings: (settings: IUpdateableSettings) => void;
 }

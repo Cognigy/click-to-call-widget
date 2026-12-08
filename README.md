@@ -83,6 +83,8 @@ Provides essential call controls including:
 
 ### Events
 
+> **API direction.** New widget APIs follow the [`@cognigy/click-to-call-sdk`](https://github.com/Cognigy/click-to-call-sdk): SDK event names and payloads on `widget.on`, and SDK-style methods for anything added later. The legacy session API (`newRTCSession` / `session` and the session object, see [Legacy session API](#legacy-session-api-deprecated)) keeps working for existing embeds, but it is frozen: no new events or methods are added to it. Removal, if any, happens only in a major release and is announced in the release notes. Build new integrations on the SDK events for listening; for sending INFO messages or controlling a call, the legacy session is still the way until an SDK-style method is added (it logs a one-time deprecation warning).
+
 `initWebRTCWidget(token, options, callback)` resolves to the widget instance (and passes it to the optional callback). It has two methods: `on(event, handler)` and `updateSettings()` (see below).
 
 `on` subscribes to the events of the [`@cognigy/click-to-call-sdk`](https://github.com/Cognigy/click-to-call-sdk) client, using the SDK's event names and payloads:
@@ -114,18 +116,47 @@ window.initWebRTCWidget(token, { userId: 'user123' }).then((widget) => {
 
 The same works with the callback: `window.initWebRTCWidget(token, {}, (widget) => widget.on(...))`.
 
-For anything beyond listening, such as sending info messages or controlling calls programmatically, use the SDK directly.
+The widget instance does not expose call control in SDK style yet. Until it does, send INFO messages and control a call from an embed through the legacy session (`session.sendInfo`, `terminate`, `mute`, `unmute`, `sendDtmf`), described below.
 
-#### Differences from the previous implementation
+### Legacy session API (deprecated)
 
-- **Removed:** `widget.on('newRTCSession', ...)` and `widget.on('session', ...)`, the session objects they delivered (`session.on(...)`, `sendInfo`, `terminate`, `mute`, `unmute`, `sendDtmf`, `jssipRtcSession`, `direction`, `duration`, `hold`/`unhold` and so on), and the events only those sessions emitted (`newInfo`, `terminated`, `accepted`, `change`, `peerconnection`). Subscribing to `newRTCSession` logs a warning and never fires. Use `sessionCreated` and the other SDK events instead.
+Embeds written for widget versions before the SDK rebuild keep working. `widget.on('newRTCSession', handler)`, and its alias `session`, delivers one session object per call. Subscribing logs a one-time deprecation warning in the console.
+
+```javascript
+window.initWebRTCWidget(token, options).then((widget) => {
+  widget.on('newRTCSession', (session) => {
+    session.on('accepted', () => session.sendInfo('Ready to proceed'));
+    session.on('newInfo', ({ originator, info }) => {
+      if (originator === 'remote') console.log(JSON.parse(info.body));
+    });
+    session.on('transcription', ({ originator, messages }) => console.log(originator, messages));
+    session.on('ended', () => console.log('Call ended'));
+  });
+});
+```
+
+**Session events:** `ringing`, `answered` (also as `accepted`), `newInfo` (`{ originator, info }`, transcription INFO excluded), `transcription` (`{ originator, messages: [{ text }] }`, also for each finalized realtime snapshot), `transcriptionUpdate` (`{ id, originator, text, final }`), `failed`, `ended` (also as `terminated`), `change`.
+
+**Session methods:** `sendInfo(text, data)` sends `application/json` `{ text, data }` (needs an answered call). Also `terminate()`, `mute()`, `unmute()`, `sendDtmf(tones)`, and the emitter methods `on`, `addListener`, `once`, `off`, `removeListener`, `removeAllListeners`. Getters: `id`, `status`, `muted`, `jssipRtcSession` (advanced and unstable).
+
+A session stops emitting once its call ends. Its methods do nothing after that, so a stale handle never affects a later call.
+
+#### Differences from the pre-SDK widget
+
+- `terminate(code, reason)` ignores its arguments and always ends the call with 480 "Ended by user".
+- `sendInfo(text)` without data sends `data: {}`.
+- `sendInfo`, `mute`, `unmute` and `sendDtmf` need an answered call; called earlier (for example from a `ringing` handler) they do nothing and log an error. Before, INFO could be sent while ringing.
+- `accepted` and `ended` now fire. Before, only `answered`, `failed` and `terminated` fired, although `accepted` and `ended` were documented. A handler bound to both `ended` and `terminated` now runs twice.
+- Session objects are no longer Node `EventEmitter`s: only the emitter methods listed above exist (no `prependListener`, `listenerCount`, `emit`, …).
+- `hold`/`unhold`, `answer`, `setActive`, `direction`, `duration`, `number`, `endInfo` and the `peerconnection`, `close` and `active` session events are not available.
 - `connecting`, `connected` and `disconnected` payloads no longer carry `client` or `socket`; `disconnected` carries `{ code, reason }`.
 - `disconnected` fires after every call, including a remote hangup, because the widget disconnects after each call.
-- `registered`, `unregistered` and `registrationFailed` never fire: the widget does not send REGISTER.
+- `registered`, `unregistered` and `registrationFailed` never fire: the widget does not send REGISTER (this was already the case before the rebuild).
 - With call transfers (REFER/replaces), the replaced session no longer gets an `ended` event.
 - A transport drop during an established call ends the call (previously the media continued while the WebSocket reconnected).
 - The mute button is disabled until the call is answered.
 - `initWebRTCWidget` resolves before the config has loaded, when the widget is inactive, and when the config fetch fails.
+- `options.demoMode` is ignored.
 
 ### Updating Settings at Runtime
 

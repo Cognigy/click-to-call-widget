@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/preact";
-import { FakeUA, resetFakeJssip } from "../fakes/fakeJssip";
+import { FakeRTCSession, FakeUA, resetFakeJssip } from "../fakes/fakeJssip";
 import {
 	clickCall,
 	clickEnd,
@@ -16,6 +16,20 @@ vi.mock("jssip", async () => (await import("../fakes/fakeJssip")).fakeJssipModul
 
 const PRIVACY_KEY = "call-privacy-permission-granted";
 const TIMEOUT = { timeout: 3000 };
+
+type DeliveredSession = {
+	on: (event: string, handler: (...args: any[]) => void) => void;
+	sendInfo: (text: string, data: Record<string, unknown>) => void;
+};
+
+/** Records what a `newRTCSession` handler receives. */
+function collectSessions(widget: {
+	on: (e: string, h: (...a: any[]) => void) => void;
+}) {
+	const sessions: DeliveredSession[] = [];
+	widget.on("newRTCSession", (s: DeliveredSession) => sessions.push(s));
+	return sessions;
+}
 
 const expectIdle = () =>
 	waitFor(
@@ -102,18 +116,161 @@ describe("event contract", () => {
 		});
 	});
 
-	it("widget.on('newRTCSession') warns that it is removed and never fires", async () => {
+	it("widget.on('newRTCSession') logs a deprecation warning and still delivers a session", async () => {
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		onTestFinished(() => warn.mockRestore());
 		serveConfig(legacyConfig());
 		const widget = await mountWidget({ userId: "u-1" });
-		const handler = vi.fn();
-		widget.on("newRTCSession", handler);
+		const sessions = collectSessions(widget);
+		await clickCall();
+		await waitFor(() => expect(sessions).toHaveLength(1), TIMEOUT);
+
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining("deprecated"));
+	});
+
+	it("newRTCSession delivers a session emitting ringing, answered, terminated", async () => {
+		serveConfig(legacyConfig());
+		const widget = await mountWidget({ userId: "u-1" });
+		const events: string[] = [];
+		widget.on("newRTCSession", (s: DeliveredSession) => {
+			for (const name of ["ringing", "answered", "failed", "terminated"]) {
+				s.on(name, () => events.push(name));
+			}
+		});
 		await clickCall();
 		await waitFor(() => expect(lastUA().call).toHaveBeenCalled(), TIMEOUT);
 
-		expect(warn).toHaveBeenCalledWith(expect.stringContaining("newRTCSession"));
-		expect(handler).not.toHaveBeenCalled();
-		warn.mockRestore();
+		lastSession().progress();
+		await waitFor(() => expect(events).toEqual(["ringing"]));
+		lastSession().accept();
+		await waitFor(() => expect(events).toEqual(["ringing", "answered"]));
+
+		await clickEnd();
+		await waitFor(() =>
+			expect(events).toEqual(["ringing", "answered", "terminated"])
+		);
+	});
+
+	it("newRTCSession session emits failed when the call is rejected", async () => {
+		serveConfig(legacyConfig());
+		const widget = await mountWidget({ userId: "u-1" });
+		const events: string[] = [];
+		widget.on("newRTCSession", (s: DeliveredSession) => {
+			for (const name of ["ringing", "answered", "failed", "terminated"]) {
+				s.on(name, () => events.push(name));
+			}
+		});
+		await clickCall();
+		await waitFor(() => expect(lastUA().call).toHaveBeenCalled(), TIMEOUT);
+
+		lastSession().fail("Rejected", 486);
+		await waitFor(() => expect(events).toEqual(["failed"]));
+	});
+
+	it("newInfo carries { originator, info } for non-transcription INFO and skips transcription", async () => {
+		serveConfig(legacyConfig());
+		const widget = await mountWidget({ userId: "u-1" });
+		const infos: unknown[] = [];
+		const transcriptions: unknown[] = [];
+		widget.on("newRTCSession", (s: DeliveredSession) => {
+			s.on("newInfo", (data) => infos.push(data));
+			s.on("transcription", (data) => transcriptions.push(data));
+		});
+		await clickCall();
+		await waitFor(() => expect(lastUA().call).toHaveBeenCalled(), TIMEOUT);
+
+		lastSession().receiveInfo('{"hello":1}');
+		await waitFor(() => expect(infos).toHaveLength(1));
+		expect(infos[0]).toEqual(
+			expect.objectContaining({
+				originator: "remote",
+				info: expect.objectContaining({ body: '{"hello":1}' }),
+			})
+		);
+		expect(transcriptions).toHaveLength(0);
+
+		lastSession().receiveInfo(
+			'{"_transcription":{"originator":"bot","messages":[{"text":"Hi"}]}}'
+		);
+		await waitFor(() => expect(transcriptions).toHaveLength(1));
+		expect(transcriptions[0]).toEqual({
+			originator: "bot",
+			messages: [{ text: "Hi" }],
+		});
+		expect(infos).toHaveLength(1);
+	});
+
+	it("legacy session gets realtime snapshots as transcriptionUpdate and finals also as transcription", async () => {
+		serveConfig(legacyConfig());
+		const widget = await mountWidget({ userId: "u-1" });
+		const updates: unknown[] = [];
+		const transcriptions: unknown[] = [];
+		widget.on("newRTCSession", (s: DeliveredSession) => {
+			s.on("transcriptionUpdate", (u) => updates.push(u));
+			s.on("transcription", (t) => transcriptions.push(t));
+		});
+		await clickCall();
+		await waitFor(() => expect(lastUA().call).toHaveBeenCalled(), TIMEOUT);
+
+		lastSession().receiveInfo(
+			'{"_transcription_v2":{"id":"b-1","originator":"bot","text":"Hel","final":false}}'
+		);
+		lastSession().receiveInfo(
+			'{"_transcription_v2":{"id":"b-1","originator":"bot","text":"Hello","final":true}}'
+		);
+
+		await waitFor(() => expect(updates).toHaveLength(2));
+		expect(updates[1]).toEqual({ id: "b-1", originator: "bot", text: "Hello", final: true });
+		expect(transcriptions).toEqual([{ originator: "bot", messages: [{ text: "Hello" }] }]);
+	});
+
+	it("session.sendInfo works from inside the accepted handler (pattern used by docs and demo pages)", async () => {
+		const sendInfo = vi.spyOn(FakeRTCSession.prototype, "sendInfo");
+		onTestFinished(() => sendInfo.mockRestore());
+		const error = vi.spyOn(console, "error");
+		onTestFinished(() => error.mockRestore());
+		serveConfig(legacyConfig());
+		const widget = await mountWidget({ userId: "u-1" });
+		widget.on("newRTCSession", (s: DeliveredSession) => {
+			s.on("accepted", () => s.sendInfo("Ready to proceed", { a: 1 }));
+		});
+		await clickCall();
+		await waitFor(() => expect(lastUA().call).toHaveBeenCalled(), TIMEOUT);
+
+		lastSession().progress();
+		lastSession().accept();
+
+		await waitFor(() =>
+			expect(sendInfo).toHaveBeenCalledWith(
+				"application/json",
+				'{"text":"Ready to proceed","data":{"a":1}}'
+			)
+		);
+		expect(error).not.toHaveBeenCalledWith(
+			expect.stringContaining("legacy session sendInfo failed"),
+			expect.anything()
+		);
+	});
+
+	it("session.sendInfo sends application/json { text, data }", async () => {
+		const sendInfo = vi.spyOn(FakeRTCSession.prototype, "sendInfo");
+		onTestFinished(() => sendInfo.mockRestore());
+		serveConfig(legacyConfig());
+		const widget = await mountWidget({ userId: "u-1" });
+		const sessions = collectSessions(widget);
+		await clickCall();
+		await waitFor(() => expect(sessions).toHaveLength(1), TIMEOUT);
+
+		lastSession().progress();
+		lastSession().accept();
+		sessions[0].sendInfo("Yes", { a: 1 });
+
+		await waitFor(() =>
+			expect(sendInfo).toHaveBeenCalledWith(
+				"application/json",
+				'{"text":"Yes","data":{"a":1}}'
+			)
+		);
 	});
 
 	it("connecting/connected/disconnected are forwarded to widget.on", async () => {
