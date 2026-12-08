@@ -17,6 +17,14 @@ export default {
     ],
     '@semantic-release/release-notes-generator',
     [
+      // Rebuilds the bundle with the version being released, so its banner and
+      // `window.webRTCWidgetVersion` name it. Runs before the assets are uploaded.
+      '@semantic-release/exec',
+      {
+        prepareCmd: 'WIDGET_VERSION=${nextRelease.version} npm run build && npm run check:bundle',
+      },
+    ],
+    [
       '@semantic-release/github',
       {
         // `latest` is what customers' embed snippets load; a person publishes the draft.

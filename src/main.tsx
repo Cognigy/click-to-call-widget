@@ -12,6 +12,8 @@ declare global {
 	interface Window {
 		initWebRTCWidget: typeof initWebRTCWidget;
 		destroyWebRTCWidget: typeof destroyWebRTCWidget;
+		/** Release this bundle was built for, e.g. "0.4.0"; "dev" for local and CI builds. */
+		webRTCWidgetVersion: string;
 	}
 }
 
@@ -59,6 +61,7 @@ const initWebRTCWidget = async (token: string, options?: IOptions, callback?: (w
 if (typeof window !== "undefined") {
 	window.initWebRTCWidget = initWebRTCWidget;
 	window.destroyWebRTCWidget = destroyWebRTCWidget;
+	window.webRTCWidgetVersion = __WIDGET_VERSION__;
 }
 
 if (process.env.NODE_ENV === "development") {

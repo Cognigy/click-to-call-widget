@@ -61,6 +61,11 @@ containing all releasable changes since the last published release. Notes and
 bundle assets are regenerated, replacing any manual edits to pending drafts.
 Publish the draft manually when ready; published releases are left untouched.
 
+Each release bundle carries its version: the first line of `webRTCWidget.js` is
+`/*! @cognigy/click-to-call-widget <version> */`, and a page that loaded it can read
+`window.webRTCWidgetVersion`. Builds outside the release workflow say `dev`.
+`package.json`'s `version` is not used and stays `0.0.1`.
+
 ## Usage
 
 The widget can be integrated into any web application. After building, include the generated JavaScript file and initialize the widget.

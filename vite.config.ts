@@ -1,10 +1,36 @@
 /// <reference types="vitest" />
 /// <reference types="vite/client" />
 
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import preact from "@preact/preset-vite";
 import { compression } from "vite-plugin-compression2";
 import { analyzer } from 'vite-bundle-analyzer'
+
+// Release builds get the version semantic-release is about to tag (see release.config.js);
+// every other build is marked "dev" so it is never mistaken for a release.
+const WIDGET_VERSION = process.env.WIDGET_VERSION || "dev";
+
+// Puts the version on the bundle's first line, so any copy of it (e.g. Cognigy.AI's static
+// files) shows which release it is. Rollup's `banner` would land after Vite's helper prelude
+// and be stripped by terser, so it is added once the chunk is final, before compression.
+// The banner adds one generated line, so a source map (dev builds) gets one empty line
+// of mappings (a leading ";") to stay aligned.
+const versionBanner = (): Plugin => ({
+	name: "version-banner",
+	generateBundle(_options, bundle) {
+		for (const chunk of Object.values(bundle)) {
+			if (chunk.type !== "chunk" || !chunk.isEntry) continue;
+			chunk.code = `/*! @cognigy/click-to-call-widget ${WIDGET_VERSION} */\n${chunk.code}`;
+			if (chunk.map) chunk.map.mappings = `;${chunk.map.mappings}`;
+			const mapAsset = bundle[`${chunk.fileName}.map`];
+			if (mapAsset?.type === "asset") {
+				const map = JSON.parse(String(mapAsset.source));
+				map.mappings = `;${map.mappings}`;
+				mapAsset.source = JSON.stringify(map);
+			}
+		}
+	},
+});
 
 export default defineConfig(({ mode }) => {
 	const isProd = mode === "production";
@@ -13,6 +39,7 @@ export default defineConfig(({ mode }) => {
 	return {
 		plugins: [
 			preact(),
+			versionBanner(),
 			// Only add compression in production
 			...(isProd
 				? [
@@ -29,6 +56,7 @@ export default defineConfig(({ mode }) => {
 			"process.env": {
 				NODE_ENV: JSON.stringify(process.env.NODE_ENV)
 			},
+			__WIDGET_VERSION__: JSON.stringify(WIDGET_VERSION),
 		},
 		build: {
 			lib: {
