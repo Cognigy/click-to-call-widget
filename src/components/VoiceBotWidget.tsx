@@ -73,6 +73,8 @@ const VoiceBotWidget = () => {
 	}), [serverConfig, overrides, runtimeOverrides]);
 
 	const isTranscriptionEnabled = settingsTranscriptionEnabled || widgetConfig.transcription?.enabled;
+	const isTranscriptionEnabledRef = useRef(isTranscriptionEnabled);
+	isTranscriptionEnabledRef.current = isTranscriptionEnabled;
 
 	const theme = useMemo(() => getTheme(widgetConfig?.theme), [widgetConfig?.theme]);
 	const themeCSS = useMemo(() => getThemeCSSVariables(theme), [theme]);
@@ -90,7 +92,7 @@ const VoiceBotWidget = () => {
 			await ringFor(RINGING_LEAD_IN_MS);
 			await connecting;
 			if (attempt !== callAttemptRef.current) return;
-			client.setRealtimeTranscription(!!isTranscriptionEnabled);
+			client.setRealtimeTranscription(!!isTranscriptionEnabledRef.current);
 			await client.startCall();
 		} catch (error) {
 			// A cancel rejects connect(); that is not an error worth logging.

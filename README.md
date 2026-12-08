@@ -24,11 +24,16 @@ A customizable WebRTC-based Click to Call Widget built with Preact on top of the
 ## Installation
 
 1. Clone the repository
-2. Install dependencies:
+2. Stage the local `@cognigy/click-to-call-sdk` build if `package.json` points to `file:click-to-call-sdk` (see `.github/actions/build-local-sdk/action.yml` for the pinned commit):
+   ```bash
+   # From a built Cognigy/click-to-call-sdk checkout:
+   mkdir -p click-to-call-sdk && cp ../click-to-call-sdk/package.json click-to-call-sdk/ && cp -R ../click-to-call-sdk/dist click-to-call-sdk/ && (cd click-to-call-sdk && npm pkg delete devDependencies scripts)
+   ```
+3. Install dependencies:
    ```bash
    npm install
    ```
-3. Copy the mock configuration template and fill in your credentials:
+4. Copy the mock configuration template and fill in your credentials:
    ```bash
    cp src/mocks/mock.example.json src/mocks/mock.json
    ```
