@@ -51,6 +51,7 @@ describe("SIP contract", () => {
 		const [target, opts] = lastUA().call.mock.calls[0];
 		expect(target).toBe("app-app-sid-1");
 		expect(opts.mediaConstraints).toEqual({ audio: true, video: false });
+		expect(opts.extraHeaders).toContain("X-VG-CALL-CLIENT: click-to-call-widget");
 		expect(identityHeaders(opts.extraHeaders)).toEqual([
 			"X-Organisation-Id: org-1",
 			"X-Project-Id: proj-1",
@@ -88,6 +89,7 @@ describe("SIP contract", () => {
 		const [target, opts] = lastUA().call.mock.calls[0];
 		expect(target).toBe("ep-1");
 		expect(opts.mediaConstraints).toEqual({ audio: true, video: false });
+		expect(opts.extraHeaders).toContain("X-VG-CALL-CLIENT: click-to-call-widget");
 		expect(identityHeaders(opts.extraHeaders)).toEqual([
 			"X-Organisation-Id: org-1",
 			"X-Project-Id: proj-1",
