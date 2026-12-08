@@ -9,6 +9,7 @@ const file = process.argv[2] ?? "dist/webRTCWidget.js";
 const ALLOWED = new Set([
 	"initWebRTCWidget",
 	"destroyWebRTCWidget",
+	"webRTCWidgetVersion",
 	// esbuild's class-field helpers for this build target -- harmless.
 	"__defProp",
 	"__defNormalProp",
