@@ -1,0 +1,80 @@
+name: Security scan
+
+# Snyk Code (SAST) and Snyk Open Source (SCA) in reporting mode. Findings are
+# written to the job log and the Snyk dashboard, nothing here fails the build.
+#
+# The default branch is already imported into Snyk through the GitHub
+# integration (Snyk Open Source project, security/snyk PR check), so this
+# workflow does not `snyk monitor` the dependencies a second time. Snyk Code
+# results for the default branch are reported with `--report`.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Weekly, so advisories published after a merge are still reported.
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  snyk:
+    name: Snyk Code and Open Source
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SNYK_ORG_ID: ${{ vars.SNYK_ORG_ID }}
+      SNYK_CLIENT_ID: ${{ secrets.SNYK_CLIENT_ID }}
+      SNYK_CLIENT_SECRET: ${{ secrets.SNYK_CLIENT_SECRET }}
+      PROJECT_NAME: ${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      # Fork and Dependabot runs get no secrets. Skip with a notice instead of failing.
+      - name: Check Snyk configuration
+        id: config
+        run: |
+          if [ -z "$SNYK_CLIENT_ID" ] || [ -z "$SNYK_CLIENT_SECRET" ] || [ -z "$SNYK_ORG_ID" ]; then
+            echo "::notice title=Security scan::Skipped, Snyk is not configured for this run."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Snyk
+        if: steps.config.outputs.enabled == 'true'
+        continue-on-error: true
+        uses: snyk/actions/setup@12140f4059e244892ae643824a95459a102120dd
+        with:
+          snyk-version: v1.1301.0
+
+      - name: Authenticate Snyk
+        if: steps.config.outputs.enabled == 'true'
+        continue-on-error: true
+        run: timeout 120 snyk auth --auth-type=oauth --client-id="$SNYK_CLIENT_ID" --client-secret="$SNYK_CLIENT_SECRET"
+
+      # SAST. On the default branch the results are recorded in Snyk.
+      - name: Snyk Code test
+        if: steps.config.outputs.enabled == 'true'
+        continue-on-error: true
+        env:
+          REPORT: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: |
+          args=(--org="$SNYK_ORG_ID" --severity-threshold=medium)
+          if [ "$REPORT" = "true" ]; then
+            args+=(--report --project-name="$PROJECT_NAME")
+          fi
+          snyk code test "${args[@]}"
+
+      # SCA from package-lock.json. No install needed, so no private feed token.
+      - name: Snyk Open Source test
+        if: steps.config.outputs.enabled == 'true'
+        continue-on-error: true
+        run: snyk test --org="$SNYK_ORG_ID" --file=package-lock.json --severity-threshold=high
