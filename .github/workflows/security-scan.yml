@@ -65,7 +65,7 @@ jobs:
         if: steps.config.outputs.enabled == 'true'
         continue-on-error: true
         env:
-          REPORT: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          REPORT: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
         run: |
           args=(--org="$SNYK_ORG_ID" --severity-threshold=medium)
           if [ "$REPORT" = "true" ]; then
@@ -77,4 +77,4 @@ jobs:
       - name: Snyk Open Source test
         if: steps.config.outputs.enabled == 'true'
         continue-on-error: true
-        run: snyk test --org="$SNYK_ORG_ID" --file=package-lock.json --severity-threshold=high
+        run: snyk test --org="$SNYK_ORG_ID" --file=package-lock.json --dev --severity-threshold=high
