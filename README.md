@@ -99,7 +99,7 @@ When transcription is enabled in the endpoint or widget settings, the widget ask
 | `connecting`, `connected` | `{}` |
 | `disconnected` | `{ code, reason }` |
 | `sessionCreated`, `ringing`, `answered`, `muted`, `unmuted` | `session` (`{ id, status, direction, startTime, answerTime, duration, muted, localHold, remoteHold }`) |
-| `ended`, `failed` | `session`, `{ originator, cause, description }` |
+| `ended`, `failed` | `session`, `{ originator, cause, description, reason }` (`reason`: why Voice Gateway ended the call itself, e.g. `Speech-to-text failed: authentication failed`, else `null`) |
 | `infoReceived` | `{ originator, info }` (transcription messages are not included) |
 | `transcription` | the transcription payload, e.g. `{ originator, messages: [{ text }] }` |
 | `transcriptionUpdate` | `{ id, originator, text, final }` (realtime bubble snapshot; replace the bubble with the same `id`) |
