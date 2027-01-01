@@ -115,6 +115,7 @@ export default defineConfig(({ mode }) => {
 			globals: true,
 			environment: "jsdom",
 			setupFiles: "./src/spec/setup.ts",
+			coverage: { include: ["src/**/*.{ts,tsx}"], exclude: ["src/spec/**", "src/mocks/**"], reporter: ["text", "lcov"] },
 			// Inline the SDK so vi.mock("jssip") also intercepts its own jssip import.
 			server: { deps: { inline: ["@cognigy/click-to-call-sdk"] } },
 			alias: {
