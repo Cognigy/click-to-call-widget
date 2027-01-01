@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   sonarqube:
-    name: "click-to-call-widget - SonarQube Analysis"
+    name: "SonarQube Analysis"
     # Fork PRs do not get SONAR_TOKEN, so skip the whole job rather than report a green
     # check that analysed nothing.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -25,6 +25,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm rebuild canvas
+      - run: npm run coverage
       # An empty host would leave the scanner falling back to its own default server, and
       # NICE_SONAR_TOKEN would go there. Fail loudly instead.
       - name: Check the Sonar host is configured
