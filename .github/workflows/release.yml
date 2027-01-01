@@ -26,7 +26,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - run: npm rebuild canvas
       - run: npm test
       - run: npm run build
       - run: npm run check:bundle
